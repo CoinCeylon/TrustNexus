@@ -1,14 +1,50 @@
-import Fastify from "fastify";
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
+import { timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { ApiError, CreateDeviceRequest } from "../services/evidence/contracts.js";
 import { EvidenceStore, type CredentialPayload } from "./evidence.js";
 
-export function buildApp(store = new EvidenceStore()) {
+type StaticRole = "admin" | "retailer" | "buyer";
+type Actor = { role: StaticRole } | { role: "inspector"; issuerId: string };
+type DemoTokens = Partial<Record<StaticRole, string>>;
+const tokenFormat = /^[0-9a-f]{64}$/;
+
+export function buildApp(store = new EvidenceStore(), tokens: DemoTokens = {}) {
+  const configured = Object.entries(tokens).filter((entry): entry is [StaticRole, string] => entry[1] !== undefined);
+  if (configured.some(([, token]) => !tokenFormat.test(token)) || new Set(configured.map(([, token]) => token)).size !== configured.length) {
+    throw new Error("Demo role tokens must be distinct 32-byte lowercase hex strings.");
+  }
   const app = Fastify({ logger: false });
+  const actors = new WeakMap<FastifyRequest, Actor>();
+  function requireRole(...roles: Actor["role"][]) {
+    return async (request: FastifyRequest, reply: FastifyReply) => {
+      const token = /^Bearer ([0-9a-f]{64})$/i.exec(request.headers.authorization ?? "")?.[1];
+      let actor: Actor | undefined;
+      if (token && tokenFormat.test(token)) {
+        const configuredRole = configured.find(([, expected]) =>
+          timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(token, "hex")));
+        if (configuredRole) {
+          actor = { role: configuredRole[0] };
+        } else {
+          const issuerId = store.authenticateInspector(token);
+          if (issuerId) actor = { role: "inspector", issuerId };
+        }
+      }
+      if (!actor) {
+        return reply.header("WWW-Authenticate", "Bearer").code(401)
+          .send({ error: { code: "UNAUTHENTICATED", message: "A valid demo bearer token is required." }, simulated: true } satisfies ApiError);
+      }
+      if (!roles.includes(actor.role)) {
+        return reply.code(403).send({ error: { code: "FORBIDDEN", message: "This role cannot perform the operation." }, simulated: true } satisfies ApiError);
+      }
+      actors.set(request, actor);
+    };
+  }
+  const registerDevice = { preHandler: requireRole("retailer", "inspector") };
   app.addHook("onClose", async () => store.close());
   app.get("/health", async () => ({ status: "ok", environment: "SIMULATED" }));
-  app.post<{ Body: CreateDeviceRequest }>("/v1/devices", async (request, reply) => {
+  app.post<{ Body: CreateDeviceRequest }>("/v1/devices", registerDevice, async (request, reply) => {
     try {
       if (!request.body || typeof request.body !== "object") throw new Error("INVALID_REQUEST");
       const id = store.registerDevice(request.body);
@@ -24,7 +60,7 @@ export function buildApp(store = new EvidenceStore()) {
     const passport = store.getPublicPassport(request.params.passportId);
     return passport ?? reply.code(404).send({ error: { code: "NOT_FOUND", message: "Passport not found." }, simulated: true } satisfies ApiError);
   });
-  app.post<{ Body: { deviceIdentifier: string } }>("/v1/device-passports", async (request, reply) => {
+  app.post<{ Body: { deviceIdentifier: string } }>("/v1/device-passports", registerDevice, async (request, reply) => {
     try {
       return reply.code(201).send(store.createPassport(request.body?.deviceIdentifier));
     } catch (error) {
@@ -34,13 +70,42 @@ export function buildApp(store = new EvidenceStore()) {
     }
   });
   app.get<{ Params: { id: string } }>("/v1/device-passports/:id", async (request, reply) => { const p = store.getPassport(request.params.id); return p ? { ...p, simulated: true } : reply.code(404).send({ error: "NOT_FOUND" }); });
-  app.post<{ Body: { name: string } }>("/v1/inspectors", async (request, reply) => reply.code(201).send({ ...store.createDemoIssuer(request.body.name), simulated: true }));
-  app.post<{ Params: { id: string } }>("/v1/inspectors/:id/revoke", async (request, reply) => { const issuer = store.revokeIssuer(request.params.id); return issuer ? { ...issuer, simulated: true } : reply.code(404).send({ error: "NOT_FOUND" }); });
-  app.post<{ Body: { passportId: string; issuerId: string; inspection: CredentialPayload["inspection"] } }>(
+  const adminOnly = { preHandler: requireRole("admin") };
+  app.post<{ Body: { name: string; publicKey?: string } }>("/v1/inspectors", adminOnly, async (request, reply) => {
+    const { name, publicKey } = request.body ?? {};
+    if (typeof name !== "string" || !name.trim() || name.length > 100 ||
+      (publicKey !== undefined && (typeof publicKey !== "string" || publicKey.length > 512))) {
+      return reply.code(400).send({ error: "INVALID_REQUEST" });
+    }
+    try {
+      const { issuer, accessToken } = store.enrollInspector(name.trim(), publicKey);
+      return reply.header("Cache-Control", "no-store").code(201).send({ ...issuer, accessToken, simulated: true });
+    } catch (error) {
+      const code = (error as Error).message;
+      if (code === "INVALID_REQUEST") return reply.code(400).send({ error: code });
+      if (code === "DUPLICATE_ISSUER_KEY") return reply.code(409).send({ error: code });
+      throw error;
+    }
+  });
+  app.get<{ Params: { id: string } }>("/v1/inspectors/:id", async (request, reply) => {
+    const issuer = store.getPublicIssuer(request.params.id);
+    return issuer ? { ...issuer, simulated: true } : reply.code(404).send({ error: "NOT_FOUND" });
+  });
+  app.post<{ Params: { id: string } }>("/v1/inspectors/:id/revoke", adminOnly, async (request, reply) => {
+    const issuer = store.revokeIssuer(request.params.id);
+    return issuer ? { ...issuer, simulated: true } : reply.code(404).send({ error: "NOT_FOUND" });
+  });
+  app.post<{ Body: { passportId: string; issuerId?: string; inspection: CredentialPayload["inspection"] } }>(
     "/v1/inspection-credentials",
+    { preHandler: requireRole("inspector") },
     async (request, reply) => {
+      const actor = actors.get(request);
+      if (actor?.role !== "inspector") throw new Error("Inspector authorization missing.");
       const { passportId, issuerId, inspection } = request.body ?? {};
-      if (typeof passportId !== "string" || typeof issuerId !== "string" || !inspection ||
+      if (issuerId !== undefined && issuerId !== actor.issuerId) {
+        return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Inspector identity does not match." }, simulated: true } satisfies ApiError);
+      }
+      if (typeof passportId !== "string" || !inspection ||
         !["PASS", "FAIL", "INCONCLUSIVE"].includes(inspection.authenticity) ||
         !["GOOD", "FAIR", "POOR"].includes(inspection.condition) ||
         typeof inspection.notes !== "string" || inspection.notes.length > 1000 ||
@@ -49,7 +114,7 @@ export function buildApp(store = new EvidenceStore()) {
       }
       const { authenticity, condition, notes, identity } = inspection;
       try {
-        return reply.code(201).send(store.issueCredential(passportId, issuerId, {
+        return reply.code(201).send(store.issueCredential(passportId, actor.issuerId, {
           authenticity, condition, notes, ...(identity === undefined ? {} : { identity }),
         }));
       } catch (error) {
@@ -74,6 +139,9 @@ if (process.argv[1]?.endsWith("server.ts")) {
   }
   const path = resolve(process.env.EVIDENCE_DB_PATH ?? "data/evidence.sqlite");
   mkdirSync(dirname(path), { recursive: true });
-  const app = buildApp(new EvidenceStore(path, Buffer.from(key, "hex")));
+  const admin = process.env.EVIDENCE_ADMIN_TOKEN;
+  const retailer = process.env.EVIDENCE_RETAILER_TOKEN;
+  if (!admin || !retailer) throw new Error("Set EVIDENCE_ADMIN_TOKEN and EVIDENCE_RETAILER_TOKEN for local demo writes.");
+  const app = buildApp(new EvidenceStore(path, Buffer.from(key, "hex")), { admin, retailer, buyer: process.env.EVIDENCE_BUYER_TOKEN });
   await app.listen({ port: 3000, host: "127.0.0.1" });
 }

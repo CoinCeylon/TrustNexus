@@ -14,20 +14,27 @@ test("SQLite preserves passport, private matching and conflicting signed history
   const key = randomBytes(32);
   const raw = "  Demo-Unit-4242 ";
   const note = "Private synthetic diagnostic note";
-  let app = buildApp(new EvidenceStore(path, key));
+  const admin = randomBytes(32).toString("hex");
+  const retailer = randomBytes(32).toString("hex");
+  let app = buildApp(new EvidenceStore(path, key), { admin, retailer });
   try {
     const register = (value: string) => app.inject({
       method: "POST", url: "/v1/devices",
+      headers: { authorization: `Bearer ${retailer}` },
       payload: { model: "Fictional Atlas", identifier: { type: "SERIAL", value } },
     });
     const created = await register(raw);
     assert.equal(created.statusCode, 201);
     const { passportId } = created.json();
-    const issuer = await app.inject({ method: "POST", url: "/v1/inspectors", payload: { name: "Demo Lab" } });
+    const issuer = await app.inject({
+      method: "POST", url: "/v1/inspectors",
+      headers: { authorization: `Bearer ${admin}` }, payload: { name: "Demo Lab" },
+    });
     assert.equal(issuer.statusCode, 201);
     const issuerId = issuer.json().id;
     const inspect = (identity: "CONSISTENT" | "CONFLICT") => app.inject({
       method: "POST", url: "/v1/inspection-credentials",
+      headers: { authorization: `Bearer ${issuer.json().accessToken}` },
       payload: { passportId, issuerId, inspection: { authenticity: "PASS", condition: "GOOD", identity, notes: note } },
     });
     const conflict = await inspect("CONFLICT");
@@ -36,7 +43,7 @@ test("SQLite preserves passport, private matching and conflicting signed history
     await app.close();
 
     assert.throws(() => new EvidenceStore(path, randomBytes(32)), /does not match/);
-    app = buildApp(new EvidenceStore(path, key));
+    app = buildApp(new EvidenceStore(path, key), { admin, retailer });
     const duplicate = await register("DEMO-UNIT-4242");
     assert.equal(duplicate.statusCode, 409);
     assert.deepEqual(duplicate.json().error, { code: "DUPLICATE_DEVICE", message: "Device already registered." });

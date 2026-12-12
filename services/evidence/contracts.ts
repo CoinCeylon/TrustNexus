@@ -88,9 +88,23 @@ export type ApiError = Demo<{
   };
 }>;
 
+export type PublicIssuer = Demo<{
+  id: string;
+  keyId: string;
+  name: string;
+  publicKey: string;
+  status: "ACTIVE" | "REVOKED";
+}>;
+
 export interface EvidenceApiDraft {
   "POST /v1/devices": { request: CreateDeviceRequest; response: PublicPassport };
   "GET /v1/devices/:passportId": { response: PublicPassport };
+  "POST /v1/inspectors": {
+    request: { name: string; publicKey?: string };
+    response: PublicIssuer & { accessToken: string };
+  };
+  "GET /v1/inspectors/:id": { response: PublicIssuer };
+  "POST /v1/inspectors/:id/revoke": { response: PublicIssuer };
   "POST /v1/inspections": { request: SignedInspection; response: Demo<{ evidenceId: string }> };
   "POST /v1/evidence/verify": {
     request: SignedInspection;

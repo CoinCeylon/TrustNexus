@@ -8,10 +8,20 @@ Use Node.js 24 and run `npm ci`. Set `DEVICE_IDENTIFIER_KEY_HEX` to a random 32-
 
 ```powershell
 $env:DEVICE_IDENTIFIER_KEY_HEX = node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
+$env:EVIDENCE_ADMIN_TOKEN = node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
+$env:EVIDENCE_RETAILER_TOKEN = node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
 npm start
 ```
 
-Reuse the same key with the same database. The default database is `data/evidence.sqlite`, or set `EVIDENCE_DB_PATH` to a different path. The server binds to localhost. Use synthetic data in the demo. Role enforcement and the new signed-inspection and claim routes are later steps.
+Reuse the same identifier key with the same database. The default database is `data/evidence.sqlite`, or set `EVIDENCE_DB_PATH` to a different path. The server binds to localhost. Use synthetic data in the demo and share demo tokens only with the actor assigned to that role. The buyer can use public reads without a token. An optional `EVIDENCE_BUYER_TOKEN` identifies a demo buyer in role checks. The new signed-inspection and claim routes are later steps.
+
+## Issuer approval and role checks
+
+Pass the assigned demo token as `Authorization: Bearer <token>`. Registration on either device route requires the retailer role or an active inspector. Only an admin can call `POST /v1/inspectors` or `POST /v1/inspectors/:id/revoke`.
+
+To approve an inspector, send `{ "name": "Fictional Lab" }` for a process-local demo signer, or add `publicKey` with an Ed25519 SPKI public PEM to enroll an external key. The admin receives an inspector access token once on enrollment. SQLite stores its digest. `GET /v1/inspectors/:id` publishes the public key, its SHA-256 SPKI fingerprint (`keyId`), and approval state. It does not return the token. Public keys can be enrolled ahead of Step 4, which will add the externally signed submission route.
+
+For the current demo signer route, submit `passportId` and `inspection` with the inspector token. If a client also sends an issuer ID, it must match the token's issuer. New signatures bind both issuer ID and key ID. Revoking an issuer disables its token and marks its persisted reports as `REVOKED_KEY` in public history.
 
 Step 2 wires `POST /v1/devices` and `GET /v1/devices/:passportId` and keeps the existing demo routes available. Register with a public `model` and a private `identifier` containing `type` and `value`. IMEIs are 15 digits after removing spaces and hyphens. Demo serials are ASCII, case-insensitive and trimmed, with hyphens and underscores retained. Duplicate matching is scoped to identifier type, with serials treated as globally unique within the demo. A duplicate returns `409` without disclosing the existing passport ID. Compliance starts as `NOT_VERIFIED` and is independent of inspections.
 
@@ -28,7 +38,7 @@ The existing `POST /v1/inspection-credentials` accepts an optional `inspection.i
 | `POST /v1/claims/evidence` | Inspector assigned to the claim | `201` with commitment export after checking claim, warranty, and passport binding and verifying the signature. |
 | `GET /v1/claims/:claimId/evidence/:evidenceId` | Authorized claim integration consumer | `200` with commitment export. |
 
-The resource names come from the project plan and retain the prototype’s `/v1` prefix. The table describes the intended access rules. Step 2 implements the device data path for the local demo. The issuer registry and claim-assignment source will be defined with their respective implementation steps.
+The resource names come from the project plan and retain the prototype’s `/v1` prefix. The table describes the intended access rules. The device data path and issuer registry are live for the local demo. Claim assignment will be defined with the private claim workflow.
 
 Structured errors use `{ error: { code, message }, simulated: true }`. Use `400` for malformed input, `401` for missing or invalid credentials, `403` for insufficient permission, `404` for missing resources, `409` for duplicates or inconsistent claim references, and `422` for evidence rejected on an authorized write. An unsuccessful verification of a well-formed public envelope returns a verification status. Duplicate writes are distinct from signature validity. Error messages should omit submitted identifiers and private report contents.
 

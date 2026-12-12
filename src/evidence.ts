@@ -1,14 +1,15 @@
-import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID, sign, verify } from "node:crypto";
+import { createHash, createHmac, createPublicKey, generateKeyPairSync, randomBytes, randomUUID, sign, verify } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { CreateDeviceRequest, IdentityStatus, PublicPassport, VerificationStatus as PublicVerificationStatus } from "../services/evidence/contracts.js";
 import { openEvidenceDatabase } from "../services/evidence/sqlite.js";
 
 export type VerificationStatus = "VERIFIED" | "TAMPERED" | "REVOKED_ISSUER" | "UNKNOWN_ISSUER" | "DUPLICATE";
-export interface Issuer { id: string; name: string; publicKey: string; status: "ACTIVE" | "REVOKED"; }
+export interface Issuer { id: string; keyId: string; name: string; publicKey: string; status: "ACTIVE" | "REVOKED"; }
 export interface CredentialPayload {
   credentialId: string;
   passportId: string;
   issuerId: string;
+  keyId?: string;
   inspection: {
     authenticity: "PASS" | "FAIL" | "INCONCLUSIVE";
     condition: "GOOD" | "FAIR" | "POOR";
@@ -126,16 +127,69 @@ export class EvidenceStore {
   }
 
   private getIssuer(id: string) {
-    return this.db.prepare("SELECT id, name, public_key AS publicKey, status FROM demo_issuers WHERE id = ?").get(id) as Issuer | undefined;
+    const row = this.db.prepare("SELECT id, name, public_key AS publicKey, status FROM demo_issuers WHERE id = ?")
+      .get(id) as Omit<Issuer, "keyId"> | undefined;
+    if (!row) return undefined;
+    const der = createPublicKey(row.publicKey).export({ type: "spki", format: "der" });
+    return { ...row, keyId: createHash("sha256").update(der).digest("hex") };
+  }
+
+  private insertIssuer(name: string, publicPem: string) {
+    const id = randomUUID();
+    const result = this.db.prepare(`
+      INSERT INTO demo_issuers VALUES (?, ?, ?, 'ACTIVE') ON CONFLICT(public_key) DO NOTHING
+    `).run(id, name, publicPem);
+    if (!result.changes) throw new Error("DUPLICATE_ISSUER_KEY");
+    return this.getIssuer(id)!;
   }
 
   createDemoIssuer(name: string) {
     const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-    const id = randomUUID();
     const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();
-    this.db.prepare("INSERT INTO demo_issuers VALUES (?, ?, ?, 'ACTIVE')").run(id, name, publicPem);
-    this.signingKeys.set(id, privateKey.export({ type: "pkcs8", format: "pem" }).toString());
-    return this.getIssuer(id)!;
+    const issuer = this.insertIssuer(name, publicPem);
+    this.signingKeys.set(issuer.id, privateKey.export({ type: "pkcs8", format: "pem" }).toString());
+    return issuer;
+  }
+
+  enrollInspector(name: string, publicKeyPem?: string) {
+    let canonicalKey: string | undefined;
+    if (publicKeyPem !== undefined) {
+      try {
+        if (!/^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PUBLIC KEY-----\s*$/.test(publicKeyPem)) {
+          throw new Error();
+        }
+        const key = createPublicKey(publicKeyPem);
+        if (key.asymmetricKeyType !== "ed25519") throw new Error();
+        canonicalKey = key.export({ type: "spki", format: "pem" }).toString();
+      } catch {
+        throw new Error("INVALID_REQUEST");
+      }
+    }
+    const accessToken = randomBytes(32).toString("hex");
+    this.db.exec("BEGIN IMMEDIATE");
+    let issuer: Issuer | undefined;
+    try {
+      issuer = canonicalKey ? this.insertIssuer(name, canonicalKey) : this.createDemoIssuer(name);
+      this.db.prepare("INSERT INTO inspector_access VALUES (?, ?)").run(issuer.id, hash(accessToken));
+      this.db.exec("COMMIT");
+      return { issuer, accessToken };
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      if (issuer) this.signingKeys.delete(issuer.id);
+      throw error;
+    }
+  }
+
+  authenticateInspector(token: string): string | undefined {
+    const row = this.db.prepare(`
+      SELECT issuer_id FROM inspector_access JOIN demo_issuers ON demo_issuers.id = inspector_access.issuer_id
+      WHERE token_digest = ? AND status = 'ACTIVE'
+    `).get(hash(token));
+    return row ? String(row.issuer_id) : undefined;
+  }
+
+  getPublicIssuer(id: string) {
+    return this.getIssuer(id);
   }
 
   revokeIssuer(id: string) {
@@ -153,7 +207,7 @@ export class EvidenceStore {
     if (!key) throw new Error("SIGNER_UNAVAILABLE");
     const now = Date.now();
     const payload: CredentialPayload = {
-      credentialId: randomUUID(), passportId, issuerId, inspection, issuedAt: new Date(now).toISOString(), simulated: true,
+      credentialId: randomUUID(), passportId, issuerId, keyId: issuer.keyId, inspection, issuedAt: new Date(now).toISOString(), simulated: true,
     };
     const evidenceHash = hash(payload);
     const signature = sign(null, Buffer.from(evidenceHash), key).toString("base64");
@@ -173,6 +227,7 @@ export class EvidenceStore {
   private checkSignature(credential: Credential): PublicVerificationStatus {
     const issuer = this.getIssuer(credential.payload.issuerId);
     if (!issuer) return "UNKNOWN_KEY";
+    if (credential.payload.keyId !== undefined && credential.payload.keyId !== issuer.keyId) return "UNKNOWN_KEY";
     if (issuer.status !== "ACTIVE") return "REVOKED_KEY";
     if (hash(credential.payload) !== credential.evidenceHash) return "HASH_MISMATCH";
     if (!verify(null, Buffer.from(credential.evidenceHash), issuer.publicKey, Buffer.from(credential.signature, "base64"))) return "INVALID_SIGNATURE";

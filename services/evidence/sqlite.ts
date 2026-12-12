@@ -17,6 +17,11 @@ export function openEvidenceDatabase(path: string, matchingKey: Buffer) {
         id TEXT PRIMARY KEY, name TEXT NOT NULL, public_key TEXT NOT NULL,
         status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'REVOKED'))
       ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS issuer_public_key ON demo_issuers(public_key);
+      CREATE TABLE IF NOT EXISTS inspector_access (
+        issuer_id TEXT PRIMARY KEY REFERENCES demo_issuers(id),
+        token_digest TEXT UNIQUE NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS inspection_history (
         id TEXT PRIMARY KEY, passport_id TEXT NOT NULL REFERENCES passports(id),
         issuer_id TEXT NOT NULL REFERENCES demo_issuers(id),
