@@ -1,6 +1,21 @@
 # Evidence API and fixtures
 
-Draft for review by Members 1, 3 and 5. The running prototype still serves its existing routes. [contracts.ts](contracts.ts) defines proposed wire types, and [fixtures.ts](fixtures.ts) gives typed synthetic responses for mock consumers.
+Draft for review by Members 1, 3 and 5. [contracts.ts](contracts.ts) defines proposed wire types, and [fixtures.ts](fixtures.ts) gives typed synthetic responses for mock consumers.
+
+## Running the local demo
+
+Use Node.js 24 and run `npm ci`. Set `DEVICE_IDENTIFIER_KEY_HEX` to a random 32-byte hex string and keep it in local secret storage for subsequent runs. For the first run in PowerShell, generate the key with:
+
+```powershell
+$env:DEVICE_IDENTIFIER_KEY_HEX = node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
+npm start
+```
+
+Reuse the same key with the same database. The default database is `data/evidence.sqlite`, or set `EVIDENCE_DB_PATH` to a different path. The server binds to localhost. Use synthetic data in the demo. Role enforcement and the new signed-inspection and claim routes are later steps.
+
+Step 2 wires `POST /v1/devices` and `GET /v1/devices/:passportId` and keeps the existing demo routes available. Register with a public `model` and a private `identifier` containing `type` and `value`. IMEIs are 15 digits after removing spaces and hyphens. Demo serials are ASCII, case-insensitive and trimmed, with hyphens and underscores retained. Duplicate matching is scoped to identifier type, with serials treated as globally unique within the demo. A duplicate returns `409` without disclosing the existing passport ID. Compliance starts as `NOT_VERIFIED` and is independent of inspections.
+
+The existing `POST /v1/inspection-credentials` accepts an optional `inspection.identity` of `CONSISTENT`, `INCONCLUSIVE` or `CONFLICT`. A verified conflict remains visible in the public projection even after a later consistent observation. Older reports and reports with a revoked issuer key remain in the history with their current verification status. The public projection omits the identifier, its internal matching digest, and inspection notes. SQLite persists the signed report, issuer public key and revocation state. Demo signer private keys are process-local, so a restart requires a fresh demo issuer for new signatures.
 
 ## Proposed routes
 
@@ -13,7 +28,7 @@ Draft for review by Members 1, 3 and 5. The running prototype still serves its e
 | `POST /v1/claims/evidence` | Inspector assigned to the claim | `201` with commitment export after checking claim, warranty, and passport binding and verifying the signature. |
 | `GET /v1/claims/:claimId/evidence/:evidenceId` | Authorized claim integration consumer | `200` with commitment export. |
 
-The resource names come from the project plan and retain the prototype’s `/v1` prefix. Decide legacy route cutover with Member 5 before wiring new handlers. The issuer registry and claim-assignment source will be defined with their respective implementation steps.
+The resource names come from the project plan and retain the prototype’s `/v1` prefix. The table describes the intended access rules. Step 2 implements the device data path for the local demo. The issuer registry and claim-assignment source will be defined with their respective implementation steps.
 
 Structured errors use `{ error: { code, message }, simulated: true }`. Use `400` for malformed input, `401` for missing or invalid credentials, `403` for insufficient permission, `404` for missing resources, `409` for duplicates or inconsistent claim references, and `422` for evidence rejected on an authorized write. An unsuccessful verification of a well-formed public envelope returns a verification status. Duplicate writes are distinct from signature validity. Error messages should omit submitted identifiers and private report contents.
 
