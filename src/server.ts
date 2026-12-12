@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { ApiError, CreateDeviceRequest } from "../services/evidence/contracts.js";
+import { isSignedInspection } from "../services/evidence/inspection.js";
 import { EvidenceStore, type CredentialPayload } from "./evidence.js";
 
 type StaticRole = "admin" | "retailer" | "buyer";
@@ -127,7 +128,50 @@ export function buildApp(store = new EvidenceStore(), tokens: DemoTokens = {}) {
       }
     },
   );
-  app.post<{ Body: { credential: Parameters<EvidenceStore["verify"]>[0] } }>("/v1/evidence/verify", async request => ({ verificationStatus: store.verify(request.body.credential), simulated: true, verifiedAt: new Date().toISOString() }));
+  app.post("/v1/inspections", { preHandler: requireRole("inspector") }, async (request, reply) => {
+    const actor = actors.get(request);
+    if (actor?.role !== "inspector") throw new Error("Inspector authorization missing.");
+    const report = request.body;
+    if (!isSignedInspection(report) || report.payload.observedAtMs > Date.now() + 300_000) {
+      return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "Supply a valid signed inspection envelope and observation time." }, simulated: true } satisfies ApiError);
+    }
+    if (actor.issuerId !== report.payload.issuerId) {
+      return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Inspector identity does not match." }, simulated: true } satisfies ApiError);
+    }
+    try {
+      const evidenceId = store.submitInspection(report);
+      return reply.code(201).send({ evidenceId, simulated: true });
+    } catch (error) {
+      const code = (error as Error).message;
+      if (code === "UNVERIFIED_EVIDENCE") {
+        return reply.code(422).send({ error: { code, message: "Inspection hash, signature or issuer trust check failed." }, simulated: true } satisfies ApiError);
+      }
+      if (code === "NOT_FOUND") {
+        return reply.code(404).send({ error: { code, message: "Passport not found." }, simulated: true } satisfies ApiError);
+      }
+      if (code === "DUPLICATE_EVIDENCE") {
+        return reply.code(409).send({ error: { code, message: "Inspection already recorded or evidence ID already in use." }, simulated: true } satisfies ApiError);
+      }
+      throw error;
+    }
+  });
+  app.get<{ Params: { evidenceId: string } }>("/v1/inspections/:evidenceId", async (request, reply) =>
+    store.getSignedInspection(request.params.evidenceId) ??
+    reply.code(404).send({ error: { code: "NOT_FOUND", message: "Public inspection not found." }, simulated: true } satisfies ApiError));
+  app.post("/v1/evidence/verify", async (request, reply) => {
+    if (isSignedInspection(request.body)) {
+      return { verificationStatus: store.verifyInspection(request.body), simulated: true };
+    }
+    // The original demo client submits an envelope wrapped in "credential".
+    const body = request.body;
+    const legacy = body && typeof body === "object" && "credential" in body && Object.keys(body).length === 1
+      ? body.credential as Parameters<EvidenceStore["verify"]>[0] | undefined : undefined;
+    if (typeof legacy?.payload?.issuerId === "string" && typeof legacy.evidenceHash === "string" &&
+      typeof legacy.signature === "string") {
+      return { verificationStatus: store.verify(legacy), simulated: true, verifiedAt: new Date().toISOString() };
+    }
+    return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "Supply a valid inspection envelope." }, simulated: true } satisfies ApiError);
+  });
   app.get<{ Params: { credentialId: string } }>("/v1/claim-evidence/:credentialId", async (request, reply) => { const c = store.getCredential(request.params.credentialId); if (!c) return reply.code(404).send({ error: "NOT_FOUND" }); return { credentialId: c.payload.credentialId, evidenceHash: c.evidenceHash, verificationStatus: store.verify(c), verifiedAt: new Date().toISOString(), simulated: true }; });
   return app;
 }

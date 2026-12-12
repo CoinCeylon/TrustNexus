@@ -1,6 +1,7 @@
 import { createHash, createHmac, createPublicKey, generateKeyPairSync, randomBytes, randomUUID, sign, verify } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { CreateDeviceRequest, IdentityStatus, PublicPassport, VerificationStatus as PublicVerificationStatus } from "../services/evidence/contracts.js";
+import type { CreateDeviceRequest, IdentityStatus, PublicPassport, SignedInspection, VerificationStatus as PublicVerificationStatus } from "../services/evidence/contracts.js";
+import { canonicalize, inspectionDigest, isSignedInspection } from "../services/evidence/inspection.js";
 import { openEvidenceDatabase } from "../services/evidence/sqlite.js";
 
 export type VerificationStatus = "VERIFIED" | "TAMPERED" | "REVOKED_ISSUER" | "UNKNOWN_ISSUER" | "DUPLICATE";
@@ -21,12 +22,6 @@ export interface CredentialPayload {
 }
 export interface Credential { payload: CredentialPayload; evidenceHash: string; signature: string; }
 
-const canonicalize = (value: unknown): string => {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;
-  const record = value as Record<string, unknown>;
-  return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonicalize(record[key])}`).join(",")}}`;
-};
 export const hash = (value: unknown) => createHash("sha256").update(canonicalize(value)).digest("hex");
 
 function normalizeIdentifier(type: "IMEI" | "SERIAL", raw: string) {
@@ -92,16 +87,26 @@ export class EvidenceStore {
       WHERE i.passport_id = ? ORDER BY i.observed_at_ms DESC, i.rowid DESC
     `).all(id);
     const inspections = rows.map(row => {
-      const credential = JSON.parse(String(row.credential_json)) as Credential;
+      const credential = JSON.parse(String(row.credential_json)) as Credential | SignedInspection;
+      if ("signatureBase64" in credential) {
+        if (!isSignedInspection(credential) || credential.payload.passportId !== id) return [];
+        return [{
+          evidenceId: credential.payload.evidenceId,
+          issuerLabel: String(row.issuer_name),
+          observedAtMs: credential.payload.observedAtMs,
+          findings: credential.payload.findings,
+          verificationStatus: this.verifyInspection(credential),
+        }];
+      }
       const { inspection, credentialId } = credential.payload;
-      return {
+      return [{
         evidenceId: credentialId,
         issuerLabel: String(row.issuer_name),
         observedAtMs: Number(row.observed_at_ms),
         findings: { identity: inspection.identity ?? "INCONCLUSIVE", condition: inspection.condition, checks: [], limitations: ["NO_IMPORT_REVIEW"] },
         verificationStatus: this.checkSignature(credential),
-      } satisfies PublicPassport["inspections"][number];
-    });
+      } satisfies PublicPassport["inspections"][number]];
+    }).flat();
     const verified = inspections.filter(entry => entry.verificationStatus === "VERIFIED");
     const conflict = verified.some(entry => entry.findings.identity === "CONFLICT");
     return {
@@ -220,8 +225,50 @@ export class EvidenceStore {
   }
 
   getCredential(id: string): Credential | undefined {
+    const report = this.getStoredReport(id);
+    return report && "signature" in report ? report : undefined;
+  }
+
+  private getStoredReport(id: string) {
     const row = this.db.prepare("SELECT credential_json FROM inspection_history WHERE id = ?").get(id);
-    return row ? JSON.parse(String(row.credential_json)) as Credential : undefined;
+    return row ? JSON.parse(String(row.credential_json)) as Credential | SignedInspection : undefined;
+  }
+
+  getSignedInspection(id: string) {
+    const report = this.getStoredReport(id);
+    return isSignedInspection(report) && report.payload.evidenceId === id ? report : undefined;
+  }
+
+  verifyInspection(report: SignedInspection): PublicVerificationStatus {
+    const { payload, evidenceHash, signatureBase64 } = report;
+    const issuer = this.getIssuer(payload.issuerId);
+    if (!issuer || payload.keyId !== issuer.keyId) return "UNKNOWN_KEY";
+    if (issuer.status !== "ACTIVE") return "REVOKED_KEY";
+    const digest = inspectionDigest(payload);
+    if (digest.toString("hex") !== evidenceHash) return "HASH_MISMATCH";
+    return verify(null, digest, issuer.publicKey, Buffer.from(signatureBase64, "base64")) ? "VERIFIED" : "INVALID_SIGNATURE";
+  }
+
+  submitInspection(report: SignedInspection) {
+    const { evidenceId, passportId, issuerId, observedAtMs, findings } = report.payload;
+    const fingerprint = hash({
+      kind: "inspection-v1", passportId, issuerId, observedAtMs,
+      findings: { ...findings, checks: [...findings.checks].sort(), limitations: [...findings.limitations].sort() },
+    });
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      if (this.verifyInspection(report) !== "VERIFIED") throw new Error("UNVERIFIED_EVIDENCE");
+      if (!this.db.prepare("SELECT id FROM passports WHERE id = ?").get(passportId)) throw new Error("NOT_FOUND");
+      const result = this.db.prepare(`
+        INSERT INTO inspection_history VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+      `).run(evidenceId, passportId, issuerId, report.evidenceHash, fingerprint, observedAtMs, JSON.stringify(report));
+      if (!result.changes) throw new Error("DUPLICATE_EVIDENCE");
+      this.db.exec("COMMIT");
+      return evidenceId;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   private checkSignature(credential: Credential): PublicVerificationStatus {

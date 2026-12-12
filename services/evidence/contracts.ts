@@ -106,6 +106,7 @@ export interface EvidenceApiDraft {
   "GET /v1/inspectors/:id": { response: PublicIssuer };
   "POST /v1/inspectors/:id/revoke": { response: PublicIssuer };
   "POST /v1/inspections": { request: SignedInspection; response: Demo<{ evidenceId: string }> };
+  "GET /v1/inspections/:evidenceId": { response: SignedInspection };
   "POST /v1/evidence/verify": {
     request: SignedInspection;
     response: Demo<{ verificationStatus: VerificationStatus }>;
