@@ -1,8 +1,10 @@
 {
-  "credentialId": "credential-demo-001",
-  "evidenceHash": "sha256:replace-with-a-real-verified-evidence-hash",
-  "verificationStatus": "VERIFIED",
-  "verifiedAt": "2026-12-12T12:00:00.000Z",
-  "simulated": true,
-  "notice": "Demo-only attestation. This does not prove legal import compliance, ownership, authenticity beyond the stated inspection, or any warranty entitlement."
+  "commitmentVersion": 1,
+  "claimId": "claim-demo-001",
+  "warrantyId": "warranty-demo-001",
+  "passportId": "00000000-0000-4000-8000-000000000004",
+  "evidenceId": "evidence-demo-004",
+  "commitmentHex": "a67ea98d1a1af27c1511fe1b0f8ebb45d2c024cca90d6aaf05ca2b39b193c4b0",
+  "verifiedAtMs": 1797076801000,
+  "simulated": true
 }

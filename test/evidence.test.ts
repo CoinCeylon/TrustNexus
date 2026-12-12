@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { EvidenceStore } from "../src/evidence.js";
 import { buildApp } from "../src/server.js";
 
@@ -31,8 +32,9 @@ test("the same issuer cannot submit identical inspection evidence twice", () => 
 });
 
 test("passport HTTP responses do not leak the submitted device identifier", async () => {
-  const app = buildApp(); const secretIdentifier = "PRIVATE-IMEI-123";
-  const response = await app.inject({ method: "POST", url: "/v1/device-passports", payload: { deviceIdentifier: secretIdentifier } });
+  const retailer = randomBytes(32).toString("hex");
+  const app = buildApp(new EvidenceStore(), { retailer }); const secretIdentifier = "PRIVATE-IMEI-123";
+  const response = await app.inject({ method: "POST", url: "/v1/device-passports", headers: { authorization: `Bearer ${retailer}` }, payload: { deviceIdentifier: secretIdentifier } });
   assert.equal(response.statusCode, 201); assert.equal(response.body.includes(secretIdentifier), false);
   await app.close();
 });
