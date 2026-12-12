@@ -1,0 +1,8 @@
+{
+  "credentialId": "credential-demo-001",
+  "evidenceHash": "sha256:replace-with-a-real-verified-evidence-hash",
+  "verificationStatus": "VERIFIED",
+  "verifiedAt": "2026-12-12T12:00:00.000Z",
+  "simulated": true,
+  "notice": "Demo-only attestation. This does not prove legal import compliance, ownership, authenticity beyond the stated inspection, or any warranty entitlement."
+}
