@@ -1,6 +1,7 @@
 import { createHash, createHmac, createPublicKey, generateKeyPairSync, randomBytes, randomUUID, sign, verify } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { CreateDeviceRequest, IdentityStatus, PublicPassport, SignedInspection, VerificationStatus as PublicVerificationStatus } from "../services/evidence/contracts.js";
+import type { ClaimAssignment, ClaimEvidenceExport, CreateDeviceRequest, IdentityStatus, PublicPassport, SignedInspection, SubmitClaimEvidenceRequest, VerificationStatus as PublicVerificationStatus } from "../services/evidence/contracts.js";
+import { claimDigest, isClaimSubmission } from "../services/evidence/claim.js";
 import { canonicalize, inspectionDigest, isSignedInspection } from "../services/evidence/inspection.js";
 import { openEvidenceDatabase } from "../services/evidence/sqlite.js";
 
@@ -237,6 +238,77 @@ export class EvidenceStore {
   getSignedInspection(id: string) {
     const report = this.getStoredReport(id);
     return isSignedInspection(report) && report.payload.evidenceId === id ? report : undefined;
+  }
+
+  assignClaim(assignment: ClaimAssignment) {
+    const { claimId, warrantyId, passportId, issuerId } = assignment;
+    const result = this.db.prepare(`
+      INSERT INTO claim_assignments (claim_id, warranty_id, passport_id, issuer_id)
+      SELECT ?, ?, p.id, u.id FROM passports p CROSS JOIN demo_issuers u
+      WHERE p.id = ? AND u.id = ? AND u.status = 'ACTIVE'
+      ON CONFLICT(claim_id) DO NOTHING
+    `).run(claimId, warrantyId, passportId, issuerId);
+    if (result.changes) return;
+    if (this.getClaimAssignment(claimId)) throw new Error("CLAIM_ALREADY_ASSIGNED");
+    throw new Error("NOT_FOUND");
+  }
+
+  private getClaimAssignment(claimId: string) {
+    return this.db.prepare(`
+      SELECT claim_id AS claimId, warranty_id AS warrantyId, passport_id AS passportId, issuer_id AS issuerId
+      FROM claim_assignments WHERE claim_id = ?
+    `).get(claimId) as ClaimAssignment | undefined;
+  }
+
+  private verifyClaimSubmission(submission: SubmitClaimEvidenceRequest, assignment: ClaimAssignment) {
+    const { report, keyId, signatureBase64 } = submission;
+    if (report.claimId !== assignment.claimId || report.warrantyId !== assignment.warrantyId ||
+      report.passportId !== assignment.passportId) throw new Error("CLAIM_BINDING_MISMATCH");
+    const issuer = this.getIssuer(assignment.issuerId);
+    const digest = claimDigest(report);
+    if (issuer?.status !== "ACTIVE" || issuer.keyId !== keyId ||
+      !verify(null, digest, issuer.publicKey, Buffer.from(signatureBase64, "base64"))) {
+      throw new Error("UNVERIFIED_EVIDENCE");
+    }
+    return digest.toString("hex");
+  }
+
+  private claimExport(assignment: ClaimAssignment, evidenceId: string, commitmentHex: string, verifiedAtMs: number): ClaimEvidenceExport {
+    const { claimId, warrantyId, passportId } = assignment;
+    return { commitmentVersion: 1, claimId, warrantyId, passportId, evidenceId, commitmentHex, verifiedAtMs, simulated: true };
+  }
+
+  submitClaimEvidence(submission: SubmitClaimEvidenceRequest, actorIssuerId: string) {
+    const { claimId, evidenceId, saltHex } = submission.report;
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const assignment = this.getClaimAssignment(claimId);
+      if (assignment?.issuerId !== actorIssuerId) throw new Error("FORBIDDEN");
+      const commitmentHex = this.verifyClaimSubmission(submission, assignment);
+      const verifiedAtMs = Date.now();
+      const inserted = this.db.prepare(`
+        INSERT INTO private_claim_evidence VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+      `).run(claimId, evidenceId, commitmentHex, saltHex, verifiedAtMs, JSON.stringify(submission));
+      if (!inserted.changes) throw new Error("DUPLICATE_EVIDENCE");
+      this.db.exec("COMMIT");
+      return this.claimExport(assignment, evidenceId, commitmentHex, verifiedAtMs);
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  getClaimEvidence(claimId: string, evidenceId: string) {
+    const assignment = this.getClaimAssignment(claimId);
+    const row = this.db.prepare(`
+      SELECT commitment_hex, verified_at_ms, submission_json FROM private_claim_evidence WHERE claim_id = ? AND evidence_id = ?
+    `).get(claimId, evidenceId);
+    if (!assignment || !row) throw new Error("NOT_FOUND");
+    const submission: unknown = JSON.parse(String(row.submission_json));
+    if (!isClaimSubmission(submission) || submission.report.evidenceId !== evidenceId) throw new Error("UNVERIFIED_EVIDENCE");
+    const commitmentHex = this.verifyClaimSubmission(submission, assignment);
+    if (commitmentHex !== row.commitment_hex) throw new Error("UNVERIFIED_EVIDENCE");
+    return this.claimExport(assignment, evidenceId, commitmentHex, Number(row.verified_at_ms));
   }
 
   verifyInspection(report: SignedInspection): PublicVerificationStatus {

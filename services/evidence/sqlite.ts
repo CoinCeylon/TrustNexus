@@ -29,6 +29,20 @@ export function openEvidenceDatabase(path: string, matchingKey: Buffer) {
         observed_at_ms INTEGER NOT NULL, credential_json TEXT NOT NULL
       ) STRICT;
       CREATE INDEX IF NOT EXISTS passport_history ON inspection_history(passport_id, observed_at_ms, id);
+      CREATE TABLE IF NOT EXISTS claim_assignments (
+        claim_id TEXT PRIMARY KEY, warranty_id TEXT NOT NULL,
+        passport_id TEXT NOT NULL REFERENCES passports(id),
+        issuer_id TEXT NOT NULL REFERENCES demo_issuers(id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS private_claim_evidence (
+        claim_id TEXT NOT NULL REFERENCES claim_assignments(claim_id),
+        evidence_id TEXT NOT NULL,
+        commitment_hex TEXT UNIQUE NOT NULL,
+        salt_hex TEXT UNIQUE NOT NULL,
+        verified_at_ms INTEGER NOT NULL,
+        submission_json TEXT NOT NULL,
+        PRIMARY KEY (claim_id, evidence_id)
+      ) STRICT;
     `);
     const keyCheck = createHmac("sha256", matchingKey).update("trustnexus.identifier-key-check.v1").digest("hex");
     db.prepare("INSERT INTO evidence_metadata VALUES ('matching-key-v1', ?) ON CONFLICT DO NOTHING").run(keyCheck);

@@ -1,4 +1,4 @@
-import type { ClaimEvidenceExport, ClaimReportV1, PublicPassport } from "./contracts.js";
+import type { ClaimEvidenceExport, ClaimReportV1, PublicPassport, SubmitClaimEvidenceRequest } from "./contracts.js";
 
 const observedAtMs = 1797076800000;
 
@@ -69,3 +69,11 @@ export const coveredFaultExport = {
   verifiedAtMs: observedAtMs + 1_000,
   simulated: true,
 } as const satisfies ClaimEvidenceExport;
+
+// Synthetic verification vector. The fixture signing key is not distributed.
+export const coveredFaultPublicKey = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAfWWE7eV3KUEALYC0upgMWM6KAcxURVDdgQ4h8ZUaU5o=\n-----END PUBLIC KEY-----\n";
+export const coveredFaultSubmission = {
+  report: coveredFaultReport,
+  keyId: "8622aa6bcdbe6cf7bbea38ef2a0bbc874d0381ab37ae428a5882dd089ef1dba2",
+  signatureBase64: "CJUdUov1UB8TO8xU/ZPkk0D4fgmTIYXeGNHPunmqF38qCF8muD+i1nd3bvva4IOvn19q2VBuyjmZgf1v1ITlBA==",
+} as const satisfies SubmitClaimEvidenceRequest;

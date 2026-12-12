@@ -13,7 +13,7 @@ $env:EVIDENCE_RETAILER_TOKEN = node -e "process.stdout.write(require('node:crypt
 npm start
 ```
 
-Reuse the same identifier key with the same database. The default database is `data/evidence.sqlite`, or set `EVIDENCE_DB_PATH` to a different path. The server binds to localhost. Use synthetic data in the demo and share demo tokens only with the actor assigned to that role. The buyer can use public reads without a token. An optional `EVIDENCE_BUYER_TOKEN` identifies a demo buyer in role checks. The private claim routes are a later step.
+Reuse the same identifier key with the same database. The default database is `data/evidence.sqlite`, or set `EVIDENCE_DB_PATH` to a different path. The server binds to localhost. Use synthetic data in the demo and share demo tokens only with the actor assigned to that role. The buyer can use public reads without a token. An optional `EVIDENCE_BUYER_TOKEN` identifies a demo buyer in role checks. Set a distinct random `EVIDENCE_INTEGRATION_TOKEN` to enable claim export reads.
 
 ## Issuer approval and role checks
 
@@ -57,21 +57,22 @@ The existing `POST /v1/inspection-credentials` accepts an optional `inspection.i
 | `POST /v1/inspections` | Approved inspector matching the payload issuer | `201` with evidence reference after signature verification and storage. |
 | `GET /v1/inspections/:evidenceId` | Public | `200` with the stored, inspector-signed public envelope. |
 | `POST /v1/evidence/verify` | Public verifier of a public inspection envelope | `200` with verification status for structurally valid input. |
+| `POST /v1/claims/assignments` | Admin | `201` with the local demo claim assignment. |
 | `POST /v1/claims/evidence` | Inspector assigned to the claim | `201` with commitment export after checking claim, warranty, and passport binding and verifying the signature. |
 | `GET /v1/claims/:claimId/evidence/:evidenceId` | Authorized claim integration consumer | `200` with commitment export. |
 
-The resource names come from the project plan and retain the prototype’s `/v1` prefix. The table describes the intended access rules. The device data path and issuer registry are live for the local demo. Claim assignment will be defined with the private claim workflow.
+The resource names come from the project plan and retain the prototype’s `/v1` prefix. The [Cardano handoff](../../docs/cardano-claim-evidence.md) covers the local admin assignment, inspector submission, and integration export.
 
 Structured errors use `{ error: { code, message }, simulated: true }`. Use `400` for malformed input, `401` for missing or invalid credentials, `403` for insufficient permission, `404` for missing resources, `409` for duplicates or inconsistent claim references, and `422` for evidence rejected on an authorized write. An unsuccessful verification of a well-formed public envelope returns a verification status. Duplicate writes are distinct from signature validity. Error messages should omit submitted identifiers and private report contents.
 
 All timestamps are UTC Unix milliseconds. Status values are case-sensitive. Public passport IDs are opaque UUIDs. A verified signature can accompany an identity conflict, and a valid inspection leaves missing compliance evidence as `NOT_VERIFIED`. Treat the fixture’s `DOCUMENTED` status as a fictional source review.
 
-## Draft commitment v1
+## Claim commitment v1
 
 Use the exact fields in `ClaimReportV1`. Sort the flat object's ASCII field names lexically, then serialize as JSON without whitespace. IDs use ASCII letters, digits, hyphens or underscores, the salt is 64 lowercase hex characters, the timestamp is a nonnegative safe integer in milliseconds, and the fault code is an enum. Reject unknown or missing fields. Encode the JSON as UTF-8. Prefix it with the UTF-8 bytes of `trustnexus.claim-evidence.v1` followed by one zero byte. Hash the combined bytes with SHA-256. Export a 64-character lowercase hex digest with no prefix. For the proposed Ed25519 claim signature, sign the 32 raw digest bytes. Resolve the key using the authorized inspector's identity and the submitted key ID.
 
-Public inspection envelopes use the domain `trustnexus.inspection.v1` followed by one zero byte. Apply the same encoding rule recursively to object keys, preserving array order, and sign the resulting 32 digest bytes. Public findings are limited to the structured fields in the inspection payload. The claim encoding remains a draft for integration review.
+Public inspection envelopes use the domain `trustnexus.inspection.v1` followed by one zero byte. Apply the same encoding rule recursively to object keys, preserving array order, and sign the resulting 32 digest bytes. Public findings are limited to the structured fields in the inspection payload.
 
 The covered-fault fixture yields `a67ea98d1a1af27c1511fe1b0f8ebb45d2c024cca90d6aaf05ca2b39b193c4b0`. The fixed salt is for this test vector. Running claim submissions require a fresh random 32-byte salt kept with the private report. The export contains the claim, warranty, passport and evidence references, commitment version, digest and verification time. Member 1 should confirm identifier mappings and whether the adapter accepts hex or converts it to bytes. The digest binds a report to its references, while adjudication and warranty eligibility are separate decisions.
 
-The passport and export fixtures are static consumer mocks. The verification labels show expected UI states, and the covered-fault digest is a reproducible commitment vector. Step 1 does not provide signed report fixtures or configure real issuer trust. The repository-root claim fixture is a legacy placeholder and should not be used for new integration.
+Passport fixtures show expected UI states. The repository-root claim export fixture matches a signed synthetic report whose commitment, key ID and Ed25519 signature can be reproduced or checked using the values in `fixtures.ts`. The fixture does not represent a live claim or an issuer approved by a running service.

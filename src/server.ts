@@ -3,13 +3,30 @@ import { timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { ApiError, CreateDeviceRequest } from "../services/evidence/contracts.js";
+import { isClaimAssignment, isClaimSubmission } from "../services/evidence/claim.js";
 import { isSignedInspection } from "../services/evidence/inspection.js";
 import { EvidenceStore, type CredentialPayload } from "./evidence.js";
 
-type StaticRole = "admin" | "retailer" | "buyer";
+type StaticRole = "admin" | "retailer" | "buyer" | "integration";
 type Actor = { role: StaticRole } | { role: "inspector"; issuerId: string };
 type DemoTokens = Partial<Record<StaticRole, string>>;
 const tokenFormat = /^[0-9a-f]{64}$/;
+const claimErrors = {
+  INVALID_REQUEST: [400, "Supply a valid claim assignment or evidence submission."],
+  FORBIDDEN: [403, "This inspector is not assigned to the claim."],
+  NOT_FOUND: [404, "Claim evidence or assignment target not found."],
+  CLAIM_ALREADY_ASSIGNED: [409, "A claim assignment already exists."],
+  CLAIM_BINDING_MISMATCH: [409, "Claim references do not match the assignment."],
+  DUPLICATE_EVIDENCE: [409, "Claim evidence or its salt has already been used."],
+  UNVERIFIED_EVIDENCE: [422, "Claim evidence failed verification."],
+} as const;
+
+function sendClaimError(reply: FastifyReply, error: unknown) {
+  const code = (error as Error).message as keyof typeof claimErrors;
+  if (!Object.hasOwn(claimErrors, code)) throw error;
+  const [status, message] = claimErrors[code];
+  return reply.code(status).send({ error: { code, message }, simulated: true } satisfies ApiError);
+}
 
 export function buildApp(store = new EvidenceStore(), tokens: DemoTokens = {}) {
   const configured = Object.entries(tokens).filter((entry): entry is [StaticRole, string] => entry[1] !== undefined);
@@ -172,6 +189,40 @@ export function buildApp(store = new EvidenceStore(), tokens: DemoTokens = {}) {
     }
     return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "Supply a valid inspection envelope." }, simulated: true } satisfies ApiError);
   });
+  app.post("/v1/claims/assignments", adminOnly, async (request, reply) => {
+    if (!isClaimAssignment(request.body)) return sendClaimError(reply, new Error("INVALID_REQUEST"));
+    try {
+      store.assignClaim(request.body);
+      return reply.header("Cache-Control", "no-store").code(201).send({ ...request.body, simulated: true });
+    } catch (error) {
+      return sendClaimError(reply, error);
+    }
+  });
+  app.post("/v1/claims/evidence", { preHandler: requireRole("inspector") }, async (request, reply) => {
+    const actor = actors.get(request);
+    if (actor?.role !== "inspector") throw new Error("Inspector authorization missing.");
+    reply.header("Cache-Control", "no-store");
+    if (!isClaimSubmission(request.body) || request.body.report.observedAtMs > Date.now() + 300_000) {
+      return sendClaimError(reply, new Error("INVALID_REQUEST"));
+    }
+    try {
+      return reply.code(201).send(store.submitClaimEvidence(request.body, actor.issuerId));
+    } catch (error) {
+      return sendClaimError(reply, error);
+    }
+  });
+  app.get<{ Params: { claimId: string; evidenceId: string } }>(
+    "/v1/claims/:claimId/evidence/:evidenceId",
+    { preHandler: requireRole("integration") },
+    async (request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      try {
+        return store.getClaimEvidence(request.params.claimId, request.params.evidenceId);
+      } catch (error) {
+        return sendClaimError(reply, error);
+      }
+    },
+  );
   app.get<{ Params: { credentialId: string } }>("/v1/claim-evidence/:credentialId", async (request, reply) => { const c = store.getCredential(request.params.credentialId); if (!c) return reply.code(404).send({ error: "NOT_FOUND" }); return { credentialId: c.payload.credentialId, evidenceHash: c.evidenceHash, verificationStatus: store.verify(c), verifiedAt: new Date().toISOString(), simulated: true }; });
   return app;
 }
@@ -186,6 +237,8 @@ if (process.argv[1]?.endsWith("server.ts")) {
   const admin = process.env.EVIDENCE_ADMIN_TOKEN;
   const retailer = process.env.EVIDENCE_RETAILER_TOKEN;
   if (!admin || !retailer) throw new Error("Set EVIDENCE_ADMIN_TOKEN and EVIDENCE_RETAILER_TOKEN for local demo writes.");
-  const app = buildApp(new EvidenceStore(path, Buffer.from(key, "hex")), { admin, retailer, buyer: process.env.EVIDENCE_BUYER_TOKEN });
+  const app = buildApp(new EvidenceStore(path, Buffer.from(key, "hex")), {
+    admin, retailer, buyer: process.env.EVIDENCE_BUYER_TOKEN, integration: process.env.EVIDENCE_INTEGRATION_TOKEN,
+  });
   await app.listen({ port: 3000, host: "127.0.0.1" });
 }

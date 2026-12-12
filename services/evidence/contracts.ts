@@ -70,6 +70,13 @@ export interface SubmitClaimEvidenceRequest {
   signatureBase64: string;
 }
 
+export interface ClaimAssignment {
+  claimId: string;
+  warrantyId: string;
+  passportId: string;
+  issuerId: string;
+}
+
 export type ClaimEvidenceExport = Demo<{
   commitmentVersion: 1;
   claimId: string;
@@ -83,7 +90,7 @@ export type ClaimEvidenceExport = Demo<{
 export type ApiError = Demo<{
   error: {
     code: "INVALID_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" |
-      "DUPLICATE_DEVICE" | "DUPLICATE_EVIDENCE" | "UNVERIFIED_EVIDENCE" | "CLAIM_BINDING_MISMATCH";
+      "DUPLICATE_DEVICE" | "DUPLICATE_EVIDENCE" | "UNVERIFIED_EVIDENCE" | "CLAIM_BINDING_MISMATCH" | "CLAIM_ALREADY_ASSIGNED";
     message: string;
   };
 }>;
@@ -112,5 +119,6 @@ export interface EvidenceApiDraft {
     response: Demo<{ verificationStatus: VerificationStatus }>;
   };
   "POST /v1/claims/evidence": { request: SubmitClaimEvidenceRequest; response: ClaimEvidenceExport };
+  "POST /v1/claims/assignments": { request: ClaimAssignment; response: Demo<ClaimAssignment> };
   "GET /v1/claims/:claimId/evidence/:evidenceId": { response: ClaimEvidenceExport };
 }
