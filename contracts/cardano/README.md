@@ -18,6 +18,16 @@ npm run demo
 
 The workflow generates three in-memory wallets, runs the compiled Plutus V3 validator through a local Cardano ledger emulator, and prints the confirmed funding, claim and payout transaction IDs. The emulator IDs belong to that run's local ledger.
 
+## Verified local Cardano node run
+
+A disposable Cardano node 10.5.1 devnet with Kupo and Ogmios confirmed the same three-step flow. Each action used its own wallet. The adjudicator signed the final transaction, which paid the buyer 25 test ADA and burned the state token. These receipts belong to the local devnet.
+
+| Action | Confirmed slot | Transaction hash |
+| --- | ---: | --- |
+| Seller funds warranty | 8 | `e917786b3248093ed47197116438380b00a45604bffa080fd38552726c49d89f` |
+| Buyer opens claim | 11 | `88354eba3aa9112eab25eec01512a06ac82687e3ad79ede60a8ff1fb12e207b3` |
+| Adjudicator approves payout | 14 | `f0a9e2abe4479345df5fee5bd9b89066c2c40849256f49ab809f6fd1403a0392` |
+
 ## Run on Cardano Preview
 
 From `packages/cardano`, create three separate Preview demo wallets, or supply dedicated demo keys through the variables in [the environment example](../../packages/cardano/.env.example).
