@@ -6,6 +6,7 @@ import {
   getEvidenceApiClient,
   isChainAdapterIntegrated,
 } from "@/lib/adapters";
+import { loadSsrCardanoWarranties } from "@/lib/cardano/ssr-loader";
 import { getAppConfig } from "@/lib/config";
 import type { DevicePassport, Warranty } from "@/types/shared.temp";
 
@@ -28,7 +29,13 @@ async function RetailerDeskLoader() {
   }
 
   try {
-    warranties = await chainAdapter.listWarranties();
+    if (config.isCardanoConfigured) {
+      const ssr = await loadSsrCardanoWarranties();
+      warranties = ssr.warranties;
+      chainUnavailableMsg = ssr.error;
+    } else {
+      warranties = await chainAdapter.listWarranties();
+    }
   } catch (err) {
     chainUnavailableMsg =
       err instanceof Error

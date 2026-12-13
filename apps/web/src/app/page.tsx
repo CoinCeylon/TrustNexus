@@ -8,6 +8,7 @@ import {
   getEvidenceApiClient,
   isChainAdapterIntegrated,
 } from "@/lib/adapters";
+import { loadSsrCardanoWarranties } from "@/lib/cardano/ssr-loader";
 import { getAppConfig } from "@/lib/config";
 import type { DevicePassport, Warranty } from "@/types/shared.temp";
 
@@ -31,7 +32,13 @@ async function OverviewContent() {
   }
 
   try {
-    warranties = await chainAdapter.listWarranties();
+    if (config.isCardanoConfigured) {
+      const ssr = await loadSsrCardanoWarranties();
+      warranties = ssr.warranties;
+      warrantiesUnavailableMsg = ssr.error;
+    } else {
+      warranties = await chainAdapter.listWarranties();
+    }
   } catch (err) {
     warrantiesUnavailableMsg =
       err instanceof Error
@@ -58,7 +65,11 @@ async function OverviewContent() {
                   : "Evidence: mock"}
               </span>
               <span className="rounded-full border border-amber-300/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-100">
-                Blockchain: not connected
+                {config.isCardanoConfigured
+                  ? config.cardanoProvider === "emulator"
+                    ? "Blockchain: Cardano Emulator (local)"
+                    : `Blockchain: Cardano ${config.cardanoNetwork}`
+                  : "Blockchain: not connected"}
               </span>
             </>
           )}

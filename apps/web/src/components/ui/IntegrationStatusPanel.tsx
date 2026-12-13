@@ -8,7 +8,6 @@ import { useWallet } from "@/features/wallet/WalletContext";
 import {
   type ApiReachabilityState,
   getHttpEvidenceBaseUrl,
-  isChainAdapterIntegrated,
   probeEvidenceApiReachability,
 } from "@/lib/adapters";
 import { getAppConfig } from "@/lib/config";
@@ -49,12 +48,21 @@ export function IntegrationStatusPanel() {
     status: "not_checked",
     detail: "Not checked yet (click Check Health to test /api/evidence/health).",
   });
+  const [cardanoStatus, setCardanoStatus] = useState<{
+    configured: boolean;
+    providerMode: string;
+    network: string;
+    isEmulator: boolean;
+    policyId: string | null;
+    blockfrostConfigured: boolean;
+    evidenceIntegrationConfigured: boolean;
+    error?: string;
+  } | null>(null);
   const [midnightStatus, setMidnightStatus] =
     useState<MidnightInfrastructureStatusDto | null>(null);
   const [midnightChecked, setMidnightChecked] = useState(false);
   const [checking, setChecking] = useState(false);
 
-  const chainIntegrated = isChainAdapterIntegrated();
   const explorerValidation = validateExplorerBaseUrl(
     config.explorerBaseUrl,
     config.cardanoNetwork
@@ -64,7 +72,7 @@ export function IntegrationStatusPanel() {
     if (checking) return;
     setChecking(true);
     try {
-      const [evRes, mdRes] = await Promise.allSettled([
+      const [evRes, mdRes, cdRes] = await Promise.allSettled([
         config.isEvidenceMockMode
           ? Promise.resolve<ApiReachabilityState>({
               status: "not_checked",
@@ -72,6 +80,7 @@ export function IntegrationStatusPanel() {
             })
           : probeEvidenceApiReachability(getHttpEvidenceBaseUrl()),
         fetchMidnightBatteryStatus(),
+        fetch("/api/cardano/status", { cache: "no-store" }).then((r) => r.json()),
       ]);
       if (!config.isEvidenceMockMode && evRes.status === "fulfilled") {
         setReachability(evRes.value);
@@ -80,6 +89,9 @@ export function IntegrationStatusPanel() {
         setMidnightStatus(mdRes.value);
       } else {
         setMidnightStatus(null);
+      }
+      if (cdRes.status === "fulfilled" && cdRes.value && typeof cdRes.value === "object") {
+        setCardanoStatus(cdRes.value);
       }
       setMidnightChecked(true);
     } finally {
@@ -90,8 +102,14 @@ export function IntegrationStatusPanel() {
   const modeSummary = config.isMockMode
     ? "Frontend-only mock mode"
     : config.evidenceMode === "http"
-      ? "Evidence: live simulated API • Blockchain: not connected"
-      : "Evidence: mock • Blockchain: not connected";
+      ? config.isCardanoConfigured
+        ? config.cardanoProvider === "emulator"
+          ? "Evidence: live simulated API • Blockchain: Cardano Emulator"
+          : `Evidence: live simulated API • Blockchain: Cardano ${config.cardanoNetwork}`
+        : "Evidence: live simulated API • Blockchain: not connected"
+      : config.isCardanoConfigured
+        ? `Evidence: mock • Blockchain: Cardano ${config.cardanoProvider}`
+        : "Evidence: mock • Blockchain: not connected";
 
   return (
     <Card>
@@ -170,14 +188,34 @@ export function IntegrationStatusPanel() {
               Cardano Warranty Service
             </span>
             <StatusPill
-              label={chainIntegrated ? "Mock Active" : "Not connected"}
-              tone={chainIntegrated ? "neutral" : "warn"}
+              label={
+                config.isMockMode
+                  ? "Mock Active"
+                  : config.isCardanoConfigured
+                    ? config.cardanoProvider === "emulator"
+                      ? "Emulator Active"
+                      : `Cardano (${config.cardanoNetwork})`
+                    : "Not connected"
+              }
+              tone={
+                config.isMockMode
+                  ? "neutral"
+                  : config.isCardanoConfigured
+                    ? "ok"
+                    : "warn"
+              }
             />
           </div>
           <p className="mt-1 text-slate-600">
-            {chainIntegrated
+            {config.isMockMode
               ? "Simulated warranty ledger active in frontend-only mock mode."
-              : "Blockchain: not connected (Cardano settlement disabled)."}
+              : config.isCardanoConfigured
+                ? cardanoStatus?.policyId
+                  ? `${cardanoStatus.isEmulator ? "Local Lucid Emulator" : `Cardano ${cardanoStatus.network}`} • Policy ${cardanoStatus.policyId.slice(0, 12)}...`
+                  : config.cardanoProvider === "emulator"
+                    ? "Local Cardano Ledger Emulator configured (Plutus V3 Aiken escrow)."
+                    : `Connected to Cardano ${config.cardanoNetwork} via Member 1 adapter.`
+                : "Blockchain: not connected (Cardano settlement disabled)."}
           </p>
         </div>
 

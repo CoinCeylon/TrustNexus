@@ -7,6 +7,7 @@ import {
   isChainAdapterIntegrated,
   type WarrantyDetailsResult,
 } from "@/lib/adapters";
+import { loadSsrCardanoWarrantyById } from "@/lib/cardano/ssr-loader";
 import { getAppConfig } from "@/lib/config";
 
 async function WarrantyDetailLoader({
@@ -25,7 +26,11 @@ async function WarrantyDetailLoader({
   let unavailableReason: string | null = null;
 
   try {
-    details = await adapter.getWarrantyState(decodedId);
+    if (config.isCardanoConfigured) {
+      details = await loadSsrCardanoWarrantyById(decodedId);
+    } else {
+      details = await adapter.getWarrantyState(decodedId);
+    }
   } catch (err) {
     unavailableReason =
       err instanceof Error

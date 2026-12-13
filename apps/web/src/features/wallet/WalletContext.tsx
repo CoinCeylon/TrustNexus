@@ -72,6 +72,29 @@ export function WalletProvider({
         error: null,
       }));
       const next = await connectCip30Wallet(providerKey, targetNetwork);
+      if (
+        next.status === "connected" &&
+        !next.isMainnetBlocked &&
+        next.encodedAddressHex
+      ) {
+        try {
+          const res = await fetch("/api/cardano/wallet/inspect", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ encodedAddressHex: next.encodedAddressHex }),
+          });
+          if (res.ok) {
+            const info = (await res.json()) as {
+              addressBech32: string;
+              paymentKeyHash: string;
+            };
+            next.walletAddressBech32 = info.addressBech32;
+            next.walletPkh = info.paymentKeyHash;
+          }
+        } catch {
+          // Non-fatal when Cardano inspect route is unavailable
+        }
+      }
       setSession(next);
     },
     [adapterMode, targetNetwork]

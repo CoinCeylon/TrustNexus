@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { PassportDetailView } from "@/features/passport/PassportDetailView";
 import { type DeviceDetailsResult, getEvidenceApiClient } from "@/lib/adapters";
+import { loadSsrCardanoWarranties } from "@/lib/cardano/ssr-loader";
 import { getAppConfig } from "@/lib/config";
 
 async function PassportDetailLoader({
@@ -19,6 +20,14 @@ async function PassportDetailLoader({
 
   try {
     details = await client.getDevice(decodedId);
+    if (details && config.isCardanoConfigured) {
+      const cardano = await loadSsrCardanoWarranties();
+      details = {
+        ...details,
+        warranties: cardano.warranties.filter((w) => w.deviceId === decodedId),
+        warrantiesSupported: true,
+      };
+    }
   } catch (err) {
     initialLoadError =
       err instanceof Error

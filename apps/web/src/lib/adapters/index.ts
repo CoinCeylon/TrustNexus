@@ -18,6 +18,7 @@
 import { HttpEvidenceApiClient } from "@/lib/adapters/http-evidence-api";
 import { MockChainAdapter } from "@/lib/adapters/mock-chain-adapter";
 import { MockEvidenceApiClient } from "@/lib/adapters/mock-evidence-api";
+import { RealCardanoChainAdapter } from "@/lib/adapters/real-cardano-adapter";
 import {
   HttpModeBlockedChainBoundary,
   RealChainAdapterBoundary,
@@ -36,6 +37,7 @@ import {
 
 const mockEvidenceClient = new MockEvidenceApiClient();
 const mockChainAdapter = new MockChainAdapter();
+const realCardanoAdapter = new RealCardanoChainAdapter();
 const realChainBoundary = new RealChainAdapterBoundary();
 const httpBlockedChainBoundary = new HttpModeBlockedChainBoundary();
 
@@ -66,12 +68,15 @@ export function getChainAdapter(): ChainAdapter {
   if (config.isChainMockMode && !config.isEvidenceMockMode) {
     return httpBlockedChainBoundary;
   }
+  if (config.isCardanoConfigured) {
+    return realCardanoAdapter;
+  }
   return realChainBoundary;
 }
 
 export function isChainAdapterIntegrated(): boolean {
   const config = getAppConfig();
-  return config.isMockMode;
+  return config.isMockMode || config.isCardanoConfigured;
 }
 
 /**

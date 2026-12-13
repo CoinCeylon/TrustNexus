@@ -21,6 +21,7 @@ import {
 import { runPhase4ATests } from "./phase4a.test";
 import { runPhase4B1Tests } from "./phase4b1.test";
 import { runMidnightPrivacyTests } from "./midnight-privacy.test";
+import { runCardanoIntegrationTests } from "./cardano-integration.test";
 
 const FIXTURE_1_ID = "11111111-1111-4111-8111-111111111101";
 const FIXTURE_2_ID = "22222222-2222-4222-8222-222222222202";
@@ -198,7 +199,8 @@ async function main() {
   await runPhase4ATests();
   await runPhase4B1Tests();
   await runMidnightPrivacyTests();
-  console.log("ALL PHASE 4A, 4B.1 & MIDNIGHT PRIVACY TESTS PASSED");
+  await runCardanoIntegrationTests();
+  console.log("ALL PHASE 4A, 4B.1, MIDNIGHT PRIVACY & CARDANO INTEGRATION TESTS PASSED");
 }
 
 main().catch((err) => {
