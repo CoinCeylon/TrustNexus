@@ -131,7 +131,15 @@ export function ClaimsDeskView({
   const [selectedBaselineEvidenceId, setSelectedBaselineEvidenceId] =
     useState<string>("");
   const [claimReason, setClaimReason] = useState("");
+  const [faultCode, setFaultCode] = useState<"POWER_FAILURE" | "DISPLAY_FAILURE">(
+    "POWER_FAILURE"
+  );
   const [faultDescription, setFaultDescription] = useState("");
+  const [cardanoRuntime, setCardanoRuntime] = useState<{
+    isEmulator: boolean;
+    emulatorNowMs: number | null;
+    emulatorActors: Array<{ role: string; label: string; address: string; pkh: string }>;
+  }>({ isEmulator: false, emulatorNowMs: null, emulatorActors: [] });
   const [simEvidenceFail, setSimEvidenceFail] = useState(false);
   const [simChainFail, setSimChainFail] = useState(false);
   const [claimErrors, setClaimErrors] = useState<ClaimCreationErrors>({});
@@ -199,9 +207,149 @@ export function ClaimsDeskView({
   }
 
   async function syncAllState(preferWarrantyId?: string) {
-    if (!isMockMode) return;
     const evidenceService = getEvidenceApiClient();
     const chainService = getChainAdapter();
+
+    if (!isMockMode) {
+      if (!chainIntegrated) return;
+      const [nextWarranties, nextClaims, statusRes] = await Promise.all([
+        chainService.listWarranties(),
+        chainService.listClaims(),
+        fetch("/api/cardano/status", { cache: "no-store" })
+          .then((r) => r.json())
+          .catch(() => null),
+      ]);
+      setWarranties(nextWarranties);
+      setClaims(nextClaims);
+
+      let activeActors: Array<{ role: string; label: string; address: string; pkh: string }> = [];
+      let activeIsEmu = false;
+      if (statusRes && typeof statusRes === "object") {
+        activeIsEmu = Boolean(statusRes.isEmulator);
+        activeActors = Array.isArray(statusRes.emulatorActors)
+          ? statusRes.emulatorActors
+          : [];
+        setCardanoRuntime({
+          isEmulator: activeIsEmu,
+          emulatorNowMs:
+            typeof statusRes.emulatorNowMs === "number"
+              ? statusRes.emulatorNowMs
+              : null,
+          emulatorActors: activeActors,
+        });
+        setNowMs(
+          typeof statusRes.emulatorNowMs === "number"
+            ? statusRes.emulatorNowMs
+            : Date.now()
+        );
+        const emuBuyer = activeActors.find((a) => a.role === "buyer");
+        const emuAdj = activeActors.find((a) => a.role === "adjudicator");
+        if (emuBuyer) setBuyerRoleHash((prev) => (prev === DEMO_ACTOR_PRESETS.buyers[0].pkh ? emuBuyer.pkh : prev));
+        if (emuAdj) setInspectorRoleHash((prev) => (prev === DEMO_ACTOR_PRESETS.inspectors[0].pkh ? emuAdj.pkh : prev));
+      } else {
+        setNowMs(Date.now());
+      }
+
+      const uniqueDeviceIds = Array.from(
+        new Set(nextWarranties.map((w) => w.deviceId))
+      );
+      const detailsList = await Promise.all(
+        uniqueDeviceIds.map((id) => evidenceService.getDevice(id).catch(() => null))
+      );
+      const resolvedDevices = detailsList
+        .filter((d): d is NonNullable<typeof d> => Boolean(d))
+        .map((d) => d.passport);
+      const flattenedEv = detailsList.flatMap((det) => det?.evidences ?? []);
+      setDevices(resolvedDevices);
+      setAllKnownEvidences(flattenedEv);
+
+      const targetWId =
+        preferWarrantyId ??
+        (selectedWarrantyId &&
+        nextWarranties.some((w) => w.warrantyId === selectedWarrantyId)
+          ? selectedWarrantyId
+          : nextWarranties.find((w) => w.state === "ACTIVE")?.warrantyId ??
+            nextWarranties[0]?.warrantyId ??
+            "");
+      if (targetWId !== selectedWarrantyId) {
+        setSelectedWarrantyId(targetWId);
+      }
+      const targetWarranty = nextWarranties.find(
+        (w) => w.warrantyId === targetWId
+      );
+      if (targetWarranty) {
+        const matchedEvs = flattenedEv.filter(
+          (ev) => ev.deviceId === targetWarranty.deviceId
+        );
+        setDeviceEvidences(matchedEvs);
+        if (
+          !selectedBaselineEvidenceId ||
+          !matchedEvs.some((ev) => ev.evidenceId === selectedBaselineEvidenceId)
+        ) {
+          setSelectedBaselineEvidenceId(matchedEvs[0]?.evidenceId ?? "");
+        }
+      }
+
+      const openC = nextClaims.find((c) => c.status === "OPEN" || c.status === "OVERDUE");
+      if (
+        openC &&
+        !nextClaims.some(
+          (c) =>
+            c.claimId === adjudicatingClaimId &&
+            (c.status === "OPEN" || c.status === "OVERDUE")
+        )
+      ) {
+        setAdjudicatingClaimId(openC.claimId);
+      }
+
+      // Fetch private claim intake only for the assigned inspector PKH
+      const effInspectorPkh =
+        !activeIsEmu && session.walletPkh
+          ? session.walletPkh
+          : activeActors.find((a) => a.role === "adjudicator")?.pkh ?? inspectorRoleHash;
+      const privEntries: Record<string, PrivateClaimEvidence> = {};
+      await Promise.all(
+        nextClaims
+          .filter((c) => c.status === "OPEN" || c.status === "OVERDUE")
+          .map(async (c) => {
+            try {
+              const r = await fetch("/api/cardano/claims/private", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  claimId: c.claimId,
+                  actorPkh: effInspectorPkh,
+                }),
+              });
+              if (r.ok) {
+                const p = (await r.json()) as {
+                  evidenceId: string;
+                  warrantyId: string;
+                  deviceId: string;
+                  faultCode: string;
+                  faultSummary: string;
+                  baselineEvidenceId?: string;
+                };
+                privEntries[p.evidenceId] = {
+                  evidenceId: p.evidenceId,
+                  warrantyId: p.warrantyId,
+                  deviceId: p.deviceId,
+                  submittedAtMs: c.openedAt,
+                  faultSummary: `[${p.faultCode}] ${p.faultSummary}`,
+                  supportingBaselineEvidenceId: p.baselineEvidenceId,
+                  commitment: "",
+                  simulated: true,
+                };
+              }
+            } catch {
+              // Ignore unauthorized or absent private record
+            }
+          })
+      );
+      setPrivateClaimMap(privEntries);
+      return;
+    }
+
     const [nextDevices, nextWarranties, nextClaims] = await Promise.all([
       evidenceService.listDevices(),
       chainService.listWarranties(),
@@ -273,7 +421,7 @@ export function ClaimsDeskView({
   }
 
   useEffect(() => {
-    if (!isMockMode) return;
+    if (!isMockMode && !chainIntegrated) return;
     let cancelled = false;
     async function init() {
       try {
@@ -283,12 +431,12 @@ export function ClaimsDeskView({
       }
       if (cancelled) return;
     }
-    init();
+    void init();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMockMode, queryWarrantyId]);
+  }, [isMockMode, chainIntegrated, queryWarrantyId]);
 
   async function handleSelectWarranty(nextWarrantyId: string) {
     setSelectedWarrantyId(nextWarrantyId);
@@ -316,11 +464,13 @@ export function ClaimsDeskView({
     ? null
     : !chainIntegrated
       ? "Blockchain settlement is not connected yet."
-      : session.status !== "connected"
-        ? "Connect a compatible Cardano testnet wallet before continuing."
-        : session.isMainnetBlocked
-          ? "Mainnet is not supported for this competition demo. Switch your wallet to the configured testnet."
-          : null;
+      : cardanoRuntime.isEmulator
+        ? null
+        : session.status !== "connected"
+          ? "Connect a compatible Cardano testnet wallet before continuing."
+          : session.isMainnetBlocked
+            ? "Mainnet is not supported for this competition demo. Switch your wallet to the configured testnet."
+            : null;
 
   const selectedWarranty =
     warranties.find((w) => w.warrantyId === selectedWarrantyId) ?? null;
@@ -353,16 +503,21 @@ export function ClaimsDeskView({
 
   function handleReviewClaim(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isMockMode || !chainIntegrated) return;
+    if (!chainIntegrated || realModeBlockReason) return;
 
     setEvidenceStageError(null);
     setClaimTxPhase("idle");
     setClaimTxResult(null);
     setCreatedClaimInfo(null);
 
+    const activeBuyerPkh =
+      !isMockMode && !cardanoRuntime.isEmulator && session.walletPkh
+        ? session.walletPkh
+        : buyerRoleHash;
+
     const check = validateClaimCreationForm({
       warrantyId: selectedWarrantyId,
-      actorPkh: buyerRoleHash,
+      actorPkh: activeBuyerPkh,
       evidenceId: selectedBaselineEvidenceId,
       claimReason,
       faultDescription,
@@ -377,8 +532,8 @@ export function ClaimsDeskView({
 
   async function executeOpenClaimWorkflow(retryOnlyChain = false) {
     if (
-      !isMockMode ||
       !chainIntegrated ||
+      realModeBlockReason ||
       claimSubmitLockRef.current ||
       claimTxPhase === "processing" ||
       claimTxPhase === "submitted" ||
@@ -396,6 +551,51 @@ export function ClaimsDeskView({
     try {
       const evidenceService = getEvidenceApiClient();
       const chainService = getChainAdapter();
+
+      if (!isMockMode) {
+        const activeBuyerPkh =
+          !cardanoRuntime.isEmulator && session.walletPkh
+            ? session.walletPkh
+            : buyerRoleHash.trim();
+        const txRes = await chainService.openClaim({
+          warrantyId: selectedWarranty.warrantyId,
+          evidenceId: selectedBaselineEvidenceId,
+          actorPkh: activeBuyerPkh,
+          resolutionDeadlineMs: nowMs + 600_000,
+          faultCode,
+          faultSummary: `${claimReason.trim()}: ${faultDescription.trim()}`,
+          walletAddress: session.walletAddressBech32 ?? undefined,
+          walletSignTx: session.api?.signTx,
+          onTxStateChange: (update) => {
+            setClaimTxResult(update);
+            if (update.state === "submitted") {
+              setClaimTxPhase("submitted");
+            }
+          },
+        });
+        setClaimTxResult(txRes);
+        if (txRes.state === "confirmed") {
+          setClaimTxPhase("confirmed");
+          setPendingEvidence(null);
+          setIsReviewingClaim(false);
+          setClaimReason("");
+          setFaultDescription("");
+          await syncAllState(selectedWarranty.warrantyId);
+          const updatedClaims = await chainService.listClaims();
+          const newest =
+            updatedClaims.find(
+              (c) =>
+                c.warrantyId === selectedWarranty.warrantyId &&
+                (c.status === "OPEN" || c.status === "OVERDUE")
+            ) ?? null;
+          setCreatedClaimInfo(newest);
+        } else if (txRes.state === "submitted") {
+          setClaimTxPhase("submitted");
+        } else {
+          setClaimTxPhase("failed");
+        }
+        return;
+      }
 
       let claimEvidenceIdToLink: string;
       const canReusePending =
@@ -496,8 +696,12 @@ export function ClaimsDeskView({
     }
   }
 
-  const openClaims = claims.filter((c) => c.status === "OPEN");
-  const resolvedClaims = claims.filter((c) => c.status !== "OPEN");
+  const openClaims = claims.filter(
+    (c) => c.status === "OPEN" || c.status === "OVERDUE"
+  );
+  const resolvedClaims = claims.filter(
+    (c) => c.status !== "OPEN" && c.status !== "OVERDUE"
+  );
   const activeAdjudicationClaim =
     openClaims.find((c) => c.claimId === adjudicatingClaimId) ??
     openClaims[0] ??
@@ -516,11 +720,15 @@ export function ClaimsDeskView({
     : null;
 
   function handlePrepareDecision(decision: "APPROVE" | "REJECT") {
-    if (!isMockMode || !chainIntegrated) return;
+    if (!chainIntegrated || realModeBlockReason) return;
     setLastDecisionSummary(null);
     setDecisionTxPhase("idle");
     setDecisionTxResult(null);
-    const errs = validateClaimDecisionInput(inspectorRoleHash, decisionReason);
+    const activeInspectorPkh =
+      !isMockMode && !cardanoRuntime.isEmulator && session.walletPkh
+        ? session.walletPkh
+        : inspectorRoleHash;
+    const errs = validateClaimDecisionInput(activeInspectorPkh, decisionReason);
     setDecisionErrors(errs);
     if (Object.keys(errs).length > 0) {
       setPendingDecisionType(null);
@@ -531,8 +739,8 @@ export function ClaimsDeskView({
 
   async function handleConfirmDecision() {
     if (
-      !isMockMode ||
       !chainIntegrated ||
+      realModeBlockReason ||
       decisionLockRef.current ||
       decisionTxPhase === "processing" ||
       decisionTxPhase === "submitted" ||
@@ -551,13 +759,24 @@ export function ClaimsDeskView({
 
     try {
       const chainService = getChainAdapter();
+      const activeInspectorPkh =
+        !isMockMode && !cardanoRuntime.isEmulator && session.walletPkh
+          ? session.walletPkh
+          : inspectorRoleHash.trim();
       const res = await chainService.decideClaim({
         claimId: activeAdjudicationClaim.claimId,
         warrantyId: activeAdjudicationWarranty.warrantyId,
-        actorPkh: inspectorRoleHash.trim(),
+        actorPkh: activeInspectorPkh,
         decision,
         decisionReason: decisionReason.trim(),
-        simulateTxState: simDecisionFail ? "failed" : "confirmed",
+        evidenceId: activeAdjudicationClaim.evidenceId,
+        walletAddress: session.walletAddressBech32 ?? undefined,
+        walletSignTx: session.api?.signTx,
+        simulateTxState: isMockMode
+          ? simDecisionFail
+            ? "failed"
+            : "confirmed"
+          : undefined,
         onTxStateChange: (update) => {
           setDecisionTxResult(update);
           if (update.state === "submitted") {
@@ -577,6 +796,8 @@ export function ClaimsDeskView({
         });
         setDecisionReason("");
         await syncAllState();
+      } else if (res.state === "submitted") {
+        setDecisionTxPhase("submitted");
       } else {
         setDecisionTxPhase("failed");
       }
@@ -783,10 +1004,36 @@ export function ClaimsDeskView({
                           </p>
                         ) : null}
                       </div>
+                    ) : cardanoRuntime.isEmulator ? (
+                      <div>
+                        <label
+                          htmlFor="claim-emu-buyer"
+                          className="mb-1 block text-xs font-semibold text-slate-700"
+                        >
+                          Emulator Buyer Wallet (PKH)
+                        </label>
+                        <select
+                          id="claim-emu-buyer"
+                          value={buyerRoleHash}
+                          onChange={(e) => {
+                            setBuyerRoleHash(e.target.value);
+                            setIsReviewingClaim(false);
+                          }}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900"
+                        >
+                          {cardanoRuntime.emulatorActors.map((actor) => (
+                            <option key={actor.pkh} value={actor.pkh}>
+                              {actor.label} ({actor.pkh.slice(0, 12)}...)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     ) : (
                       <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-                        In real mode, buyer authorization uses your connected
-                        Cardano wallet.
+                        Connected CIP-30 Buyer PKH:{" "}
+                        <code className="font-mono font-semibold text-slate-900">
+                          {session.walletPkh ?? "Connect testnet wallet"}
+                        </code>
                       </div>
                     )}
                   </div>
@@ -918,6 +1165,35 @@ export function ClaimsDeskView({
                     </div>
                   </div>
 
+                  {!isMockMode ? (
+                    <div>
+                      <label
+                        htmlFor="claim-fault-code"
+                        className="mb-1 block text-xs font-semibold text-slate-700"
+                      >
+                        Fault Category (Private Off-Chain Claim Report)
+                      </label>
+                      <select
+                        id="claim-fault-code"
+                        value={faultCode}
+                        disabled={!chainIntegrated}
+                        onChange={(e) =>
+                          setFaultCode(
+                            e.target.value as "POWER_FAILURE" | "DISPLAY_FAILURE"
+                          )
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                      >
+                        <option value="POWER_FAILURE">
+                          POWER_FAILURE (Power / Battery Subsystem)
+                        </option>
+                        <option value="DISPLAY_FAILURE">
+                          DISPLAY_FAILURE (Display / Backlight Subsystem)
+                        </option>
+                      </select>
+                    </div>
+                  ) : null}
+
                   <div>
                     <label
                       htmlFor="claim-fault-desc"
@@ -973,7 +1249,11 @@ export function ClaimsDeskView({
                       <span className="text-[11px] text-slate-500">
                         {isMockMode
                           ? "Review your claim details before submitting."
-                          : "Live claim submission requires a connected wallet and Cardano service."}
+                          : chainIntegrated
+                            ? cardanoRuntime.isEmulator
+                              ? "Submits openClaim to the local Cardano emulator and keeps fault details off-chain."
+                              : "Submits openClaim via your connected CIP-30 wallet and keeps fault details off-chain."
+                            : "Live claim submission requires a connected wallet and Cardano service."}
                       </span>
                     )}
 
@@ -981,18 +1261,19 @@ export function ClaimsDeskView({
                       type="submit"
                       variant="primary"
                       disabled={
-                        !isMockMode ||
                         !chainIntegrated ||
+                        Boolean(realModeBlockReason) ||
+                        Boolean(claimEligibilityReason) ||
                         claimTxPhase === "processing" ||
                         claimTxPhase === "submitted"
                       }
                     >
-                      {isMockMode ? "Review Claim" : "Open Claim Unavailable"}
+                      {chainIntegrated ? "Review Claim" : "Open Claim Unavailable"}
                     </Button>
                   </div>
                 </form>
 
-                {isReviewingClaim && isMockMode ? (
+                {isReviewingClaim && chainIntegrated ? (
                   <div
                     role="region"
                     aria-label="Review buyer claim before submission"
@@ -1002,7 +1283,13 @@ export function ClaimsDeskView({
                       <h3 className="text-sm font-bold text-[#0B192C]">
                         Confirm Opening Warranty Claim
                       </h3>
-                      <SimulatedBadge />
+                      {isMockMode ? (
+                        <SimulatedBadge />
+                      ) : cardanoRuntime.isEmulator ? (
+                        <span className="rounded bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-900">
+                          Cardano Emulator
+                        </span>
+                      ) : null}
                     </div>
                     <p className="text-slate-700">
                       Device:{" "}
@@ -1212,29 +1499,55 @@ export function ClaimsDeskView({
                           htmlFor="adj-inspector-role"
                           className="mb-1 block text-xs font-semibold text-slate-700"
                         >
-                          {developerDetails
-                            ? "Inspector Actor Hash"
-                            : "Inspector Role"}
+                          {isMockMode
+                            ? developerDetails
+                              ? "Inspector Actor Hash"
+                              : "Inspector Role"
+                            : cardanoRuntime.isEmulator
+                              ? "Emulator Adjudicator Wallet (PKH)"
+                              : "Connected Adjudicator PKH"}
                         </label>
-                        <select
-                          id="adj-inspector-role"
-                          value={inspectorRoleHash}
-                          onChange={(e) => {
-                            setInspectorRoleHash(e.target.value);
-                            setPendingDecisionType(null);
-                          }}
-                          className={`w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] ${
-                            developerDetails ? "font-mono text-xs" : "text-sm"
-                          }`}
-                        >
-                          {DEMO_ACTOR_PRESETS.inspectors.map((ins, idx) => (
-                            <option key={ins.pkh} value={ins.pkh}>
-                              {developerDetails
-                                ? `${ins.label} (${ins.pkh.slice(0, 12)}...)`
-                                : FRIENDLY_INSPECTORS[idx] ?? ins.label}
-                            </option>
-                          ))}
-                        </select>
+                        {isMockMode ? (
+                          <select
+                            id="adj-inspector-role"
+                            value={inspectorRoleHash}
+                            onChange={(e) => {
+                              setInspectorRoleHash(e.target.value);
+                              setPendingDecisionType(null);
+                            }}
+                            className={`w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] ${
+                              developerDetails ? "font-mono text-xs" : "text-sm"
+                            }`}
+                          >
+                            {DEMO_ACTOR_PRESETS.inspectors.map((ins, idx) => (
+                              <option key={ins.pkh} value={ins.pkh}>
+                                {developerDetails
+                                  ? `${ins.label} (${ins.pkh.slice(0, 12)}...)`
+                                  : FRIENDLY_INSPECTORS[idx] ?? ins.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : cardanoRuntime.isEmulator ? (
+                          <select
+                            id="adj-inspector-role"
+                            value={inspectorRoleHash}
+                            onChange={(e) => {
+                              setInspectorRoleHash(e.target.value);
+                              setPendingDecisionType(null);
+                            }}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900"
+                          >
+                            {cardanoRuntime.emulatorActors.map((actor) => (
+                              <option key={actor.pkh} value={actor.pkh}>
+                                {actor.label} ({actor.pkh.slice(0, 12)}...)
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800">
+                            {session.walletPkh ?? "Connect testnet wallet"}
+                          </div>
+                        )}
                         {decisionErrors.actorPkh ? (
                           <p role="alert" className="mt-1 text-xs text-red-700">
                             {decisionErrors.actorPkh}
@@ -1419,7 +1732,8 @@ export function ClaimsDeskView({
                               variant="primary"
                               size="sm"
                               disabled={
-                                !isMockMode ||
+                                !chainIntegrated ||
+                                Boolean(realModeBlockReason) ||
                                 decisionTxPhase === "processing" ||
                                 decisionTxPhase === "submitted"
                               }
@@ -1436,7 +1750,8 @@ export function ClaimsDeskView({
                               variant="outline"
                               size="sm"
                               disabled={
-                                !isMockMode ||
+                                !chainIntegrated ||
+                                Boolean(realModeBlockReason) ||
                                 decisionTxPhase === "processing" ||
                                 decisionTxPhase === "submitted"
                               }
@@ -1455,7 +1770,7 @@ export function ClaimsDeskView({
 
                     {pendingDecisionType &&
                     activeAdjudicationClaim &&
-                    isMockMode ? (
+                    chainIntegrated ? (
                       <div
                         role="region"
                         aria-label="Confirm claim decision"
@@ -1464,7 +1779,7 @@ export function ClaimsDeskView({
                         <p className="font-bold text-slate-900">
                           Confirm Inspector Decision:{" "}
                           {pendingDecisionType === "APPROVE"
-                            ? "Approve Claim & Pay 25 Simulated Test ADA to Buyer"
+                            ? `Approve Claim & Pay 25 ${isMockMode ? "Simulated " : ""}Test ADA to Buyer`
                             : "Reject Claim (No Buyer Payout)"}
                         </p>
                         {pendingDecisionType === "APPROVE" ? (

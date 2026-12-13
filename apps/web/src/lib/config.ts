@@ -16,15 +16,18 @@
 export type AdapterMode = "mock" | "real";
 export type EvidenceMode = "mock" | "http";
 export type CardanoNetwork = "preprod" | "preview";
+export type CardanoProviderMode = "none" | "emulator" | "preview" | "preprod";
 
 export interface AppConfig {
   evidenceMode: EvidenceMode;
   adapterMode: AdapterMode;
+  cardanoProvider: CardanoProviderMode;
   evidenceApiUrl: string;
   cardanoNetwork: CardanoNetwork;
   explorerBaseUrl: string;
   isEvidenceMockMode: boolean;
   isChainMockMode: boolean;
+  isCardanoConfigured: boolean;
   isMockMode: boolean;
 }
 
@@ -54,6 +57,32 @@ export class ConfigurationError extends Error {
 const ALLOWED_ADAPTER_MODES: readonly AdapterMode[] = ["mock", "real"];
 const ALLOWED_EVIDENCE_MODES: readonly EvidenceMode[] = ["mock", "http"];
 const ALLOWED_NETWORKS: readonly CardanoNetwork[] = ["preprod", "preview"];
+const ALLOWED_CARDANO_PROVIDERS: readonly CardanoProviderMode[] = [
+  "none",
+  "emulator",
+  "preview",
+  "preprod",
+];
+
+export function parseCardanoProviderMode(
+  raw: string | undefined
+): CardanoProviderMode {
+  const normalized = (raw ?? "").trim().toLowerCase();
+  if (!normalized) {
+    return "none";
+  }
+  if (normalized === "mainnet") {
+    throw new ConfigurationError(
+      'Invalid NEXT_PUBLIC_CARDANO_PROVIDER="mainnet". Cardano mainnet is strictly prohibited.'
+    );
+  }
+  if (ALLOWED_CARDANO_PROVIDERS.includes(normalized as CardanoProviderMode)) {
+    return normalized as CardanoProviderMode;
+  }
+  throw new ConfigurationError(
+    `Invalid NEXT_PUBLIC_CARDANO_PROVIDER="${raw}". Expected "none", "emulator", "preview", or "preprod".`
+  );
+}
 
 export function parseAdapterMode(raw: string | undefined): AdapterMode {
   const normalized = (raw ?? "").trim().toLowerCase();
@@ -167,27 +196,47 @@ export function parseEvidenceUpstreamUrl(raw: string | undefined): string {
 export function getAppConfig(): AppConfig {
   const adapterMode = parseAdapterMode(process.env.NEXT_PUBLIC_ADAPTER_MODE);
   const evidenceMode = parseEvidenceMode(process.env.NEXT_PUBLIC_EVIDENCE_MODE);
+  const cardanoProvider = parseCardanoProviderMode(
+    process.env.NEXT_PUBLIC_CARDANO_PROVIDER ?? process.env.CARDANO_PROVIDER_MODE
+  );
   const evidenceApiUrl = parseEvidenceApiUrl(
     process.env.NEXT_PUBLIC_EVIDENCE_API_URL
   );
-  const cardanoNetwork = parseCardanoNetwork(
-    process.env.NEXT_PUBLIC_CARDANO_NETWORK
-  );
+  const rawNetwork = process.env.NEXT_PUBLIC_CARDANO_NETWORK;
+  const cardanoNetwork =
+    !rawNetwork?.trim() &&
+    (cardanoProvider === "preview" || cardanoProvider === "preprod")
+      ? cardanoProvider
+      : parseCardanoNetwork(rawNetwork);
+
+  if (
+    (cardanoProvider === "preview" || cardanoProvider === "preprod") &&
+    cardanoProvider !== cardanoNetwork
+  ) {
+    throw new ConfigurationError(
+      `Cardano provider "${cardanoProvider}" does not match NEXT_PUBLIC_CARDANO_NETWORK="${cardanoNetwork}". Do not mix Preview and Preprod.`
+    );
+  }
+
   const explorerBaseUrl = (process.env.NEXT_PUBLIC_EXPLORER_BASE_URL ?? "")
     .trim()
     .replace(/\/+$/, "");
 
   const isEvidenceMockMode = evidenceMode === "mock";
   const isChainMockMode = adapterMode === "mock";
+  const isCardanoConfigured =
+    adapterMode === "real" && cardanoProvider !== "none";
 
   return {
     evidenceMode,
     adapterMode,
+    cardanoProvider,
     evidenceApiUrl,
     cardanoNetwork,
     explorerBaseUrl,
     isEvidenceMockMode,
     isChainMockMode,
+    isCardanoConfigured,
     isMockMode: isEvidenceMockMode && isChainMockMode,
   };
 }

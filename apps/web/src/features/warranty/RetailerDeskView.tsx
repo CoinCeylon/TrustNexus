@@ -105,6 +105,11 @@ export function RetailerDeskView({
   const [devices, setDevices] = useState<DevicePassport[]>(initialDevices);
   const [warranties, setWarranties] = useState<Warranty[]>(initialWarranties);
   const [hasCustomData, setHasCustomData] = useState(false);
+  const [cardanoRuntime, setCardanoRuntime] = useState<{
+    isEmulator: boolean;
+    emulatorNowMs: number | null;
+    emulatorActors: Array<{ role: string; label: string; address: string; pkh: string }>;
+  }>({ isEmulator: false, emulatorNowMs: null, emulatorActors: [] });
 
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(() => {
     if (
@@ -130,6 +135,7 @@ export function RetailerDeskView({
   const [signingSellerHash, setSigningSellerHash] = useState<string>(
     DEMO_ACTOR_PRESETS.sellers[0].pkh
   );
+  const [sellerHashTouched, setSellerHashTouched] = useState(false);
   const [buyerHash, setBuyerHash] = useState<string>(
     DEMO_ACTOR_PRESETS.buyers[0].pkh
   );
@@ -156,10 +162,83 @@ export function RetailerDeskView({
   const [fundedWarranty, setFundedWarranty] = useState<Warranty | null>(null);
   const submittingRef = useRef(false);
 
+  async function computeSha256Hex(text: string): Promise<string> {
+    if (typeof crypto !== "undefined" && crypto.subtle) {
+      const buf = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(text)
+      );
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    }
+    return "";
+  }
+
+  async function resolveHttpInspectionCommitment(det: DeviceDetailsResult | null) {
+    const pub = det?.publicPassport;
+    if (!pub) return "";
+    const verified = pub.inspections.find(
+      (i) => i.verificationStatus === "VERIFIED"
+    );
+    if (!verified) return "";
+    try {
+      const envRes = await fetch(
+        `/api/evidence/v1/inspections/${encodeURIComponent(verified.evidenceId)}`,
+        { cache: "no-store" }
+      );
+      if (envRes.ok) {
+        const envJson = (await envRes.json()) as { evidenceHash?: string };
+        if (
+          typeof envJson.evidenceHash === "string" &&
+          /^[0-9a-f]{64}$/.test(envJson.evidenceHash)
+        ) {
+          return envJson.evidenceHash;
+        }
+      }
+    } catch {
+      // Fallback to digest of verified public inspection metadata if demo signer credential
+    }
+    return computeSha256Hex(
+      `trustnexus.inspection-binding.v1:${pub.passportId}:${verified.evidenceId}:${verified.observedAtMs}`
+    );
+  }
+
   async function syncAllState(preferDeviceId?: string) {
-    if (!isMockMode) return;
     const evidenceService = getEvidenceApiClient();
     const chainService = getChainAdapter();
+    if (!isMockMode) {
+      if (chainIntegrated) {
+        const [nextWarranties, statusRes] = await Promise.all([
+          chainService.listWarranties(),
+          fetch("/api/cardano/status", { cache: "no-store" })
+            .then((r) => r.json())
+            .catch(() => null),
+        ]);
+        setWarranties(nextWarranties);
+        if (statusRes && typeof statusRes === "object") {
+          setCardanoRuntime({
+            isEmulator: Boolean(statusRes.isEmulator),
+            emulatorNowMs:
+              typeof statusRes.emulatorNowMs === "number"
+                ? statusRes.emulatorNowMs
+                : null,
+            emulatorActors: Array.isArray(statusRes.emulatorActors)
+              ? statusRes.emulatorActors
+              : [],
+          });
+        }
+      }
+      const targetId = preferDeviceId ?? selectedDeviceId;
+      if (targetId) {
+        const det = await evidenceService.getDevice(targetId);
+        setSelectedDetails(det);
+        const commit = await resolveHttpInspectionCommitment(det);
+        if (commit) setEvidenceCommitment(commit);
+      }
+      return;
+    }
+
     const [nextDevices, nextWarranties] = await Promise.all([
       evidenceService.listDevices(),
       chainService.listWarranties(),
@@ -178,6 +257,65 @@ export function RetailerDeskView({
       }
     }
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadRealCardano() {
+      if (isMockMode || !chainIntegrated) return;
+      try {
+        const [nextWarranties, statusRes] = await Promise.all([
+          getChainAdapter().listWarranties(),
+          fetch("/api/cardano/status", { cache: "no-store" })
+            .then((r) => r.json())
+            .catch(() => null),
+        ]);
+        if (cancelled) return;
+        setWarranties(nextWarranties);
+        if (statusRes && typeof statusRes === "object") {
+          const actors = Array.isArray(statusRes.emulatorActors)
+            ? (statusRes.emulatorActors as Array<{
+                role: string;
+                label: string;
+                address: string;
+                pkh: string;
+              }>)
+            : [];
+          setCardanoRuntime({
+            isEmulator: Boolean(statusRes.isEmulator),
+            emulatorNowMs:
+              typeof statusRes.emulatorNowMs === "number"
+                ? statusRes.emulatorNowMs
+                : null,
+            emulatorActors: actors,
+          });
+          const s = actors.find((a) => a.role === "seller");
+          const b = actors.find((a) => a.role === "buyer");
+          const i = actors.find((a) => a.role === "adjudicator");
+          if (s) {
+            setSigningSellerHash(s.pkh);
+            setSellerHash(s.pkh);
+          }
+          if (b) setBuyerHash(b.pkh);
+          if (i) setInspectorHash(i.pkh);
+        }
+      } catch {
+        // Ignore transient sync error
+      }
+    }
+    void loadRealCardano();
+    return () => {
+      cancelled = true;
+    };
+  }, [isMockMode, chainIntegrated]);
+
+  const effectiveSigningSellerHash =
+    !isMockMode && !cardanoRuntime.isEmulator && session.walletPkh && !sellerHashTouched
+      ? session.walletPkh
+      : signingSellerHash;
+  const effectiveSellerHash =
+    !isMockMode && !cardanoRuntime.isEmulator && session.walletPkh && !sellerHashTouched
+      ? session.walletPkh
+      : sellerHash;
 
   useEffect(() => {
     if (!isMockMode) return;
@@ -233,7 +371,12 @@ export function RetailerDeskView({
       const evidenceService = getEvidenceApiClient();
       const det = await evidenceService.getDevice(nextId);
       setSelectedDetails(det);
-      setEvidenceCommitment(det?.evidences[0]?.commitment ?? "");
+      if (isMockMode) {
+        setEvidenceCommitment(det?.evidences[0]?.commitment ?? "");
+      } else {
+        const commit = await resolveHttpInspectionCommitment(det);
+        setEvidenceCommitment(commit);
+      }
     } catch (err) {
       setUuidLookupError(
         err instanceof Error
@@ -265,7 +408,12 @@ export function RetailerDeskView({
       );
       setSelectedDeviceId(det.passport.deviceId);
       setSelectedDetails(det);
-      setEvidenceCommitment(det.evidences[0]?.commitment ?? "");
+      if (isMockMode) {
+        setEvidenceCommitment(det.evidences[0]?.commitment ?? "");
+      } else {
+        const commit = await resolveHttpInspectionCommitment(det);
+        setEvidenceCommitment(commit);
+      }
     } catch (err) {
       setUuidLookupError(
         err instanceof Error
@@ -283,6 +431,12 @@ export function RetailerDeskView({
   // MVP: ONE WARRANTY PER DEVICE across ALL states (ACTIVE, CLAIM_OPEN, PAID, REFUNDED)
   const existingDeviceWarranty = deviceWarranties[0] ?? null;
 
+  const hasVerifiedHttpInspection = Boolean(
+    selectedDetails?.publicPassport?.inspections.some(
+      (insp) => insp.verificationStatus === "VERIFIED"
+    )
+  );
+
   const eligibilityBlockReason: string | null = !selectedDevice
     ? "Select a device passport first."
     : existingDeviceWarranty
@@ -291,23 +445,36 @@ export function RetailerDeskView({
         : `Funding unavailable: this device already has a warranty (${formatWarrantyStateLabel(existingDeviceWarranty.state)}). Only one warranty per device is allowed.`
       : selectedDevice.identityStatus === "conflict"
         ? "Funding unavailable: device has a conflicting identity warning."
-        : selectedDevice.complianceStatus !== "documented"
-          ? "Funding unavailable: compliance documentation must be Documented before funding collateral."
-          : null;
+        : isMockMode
+          ? selectedDevice.complianceStatus !== "documented"
+            ? "Funding unavailable: compliance documentation must be Documented before funding collateral."
+            : null
+          : selectedDevice.complianceStatus === "non_compliant_flagged"
+            ? "Funding unavailable: device is flagged NON_COMPLIANT."
+            : !hasVerifiedHttpInspection
+              ? "Funding unavailable: device must have at least one VERIFIED signed inspection in Member 2's Evidence API before funding Cardano collateral."
+              : null;
 
   const realModeBlockReason: string | null = isMockMode
     ? null
     : !chainIntegrated
       ? "Blockchain settlement is not connected yet."
-      : session.status !== "connected"
-        ? "Connect a compatible Cardano testnet wallet before funding a warranty."
-        : session.isMainnetBlocked
-          ? "Mainnet is not supported for this competition demo. Switch your wallet to the configured testnet."
-          : null;
+      : cardanoRuntime.isEmulator
+        ? null
+        : session.status !== "connected"
+          ? "Connect a compatible Cardano testnet wallet before funding a warranty."
+          : session.isMainnetBlocked
+            ? "Mainnet is not supported for this competition demo. Switch your wallet to the configured testnet."
+            : null;
+
+  function getActiveClockMs(): number {
+    if (isMockMode) return getSimulatedDemoClockMs();
+    return cardanoRuntime.emulatorNowMs ?? Date.now();
+  }
 
   function handleOpenReview(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isMockMode || !chainIntegrated || eligibilityBlockReason) {
+    if (!chainIntegrated || realModeBlockReason || eligibilityBlockReason) {
       return;
     }
 
@@ -315,13 +482,13 @@ export function RetailerDeskView({
     setTxResult(null);
     setFundedWarranty(null);
 
-    const nowMs = getSimulatedDemoClockMs();
+    const nowMs = getActiveClockMs();
     const check = validateWarrantyFundingForm(
       {
         deviceId: selectedDeviceId,
-        actorPkh: signingSellerHash,
+        actorPkh: effectiveSigningSellerHash,
         buyerPkh: buyerHash,
-        sellerPkh: sellerHash,
+        sellerPkh: effectiveSellerHash,
         inspectorPkh: inspectorHash,
         policyHash,
         evidenceCommitment,
@@ -341,8 +508,8 @@ export function RetailerDeskView({
 
   async function handleConfirmFunding() {
     if (
-      !isMockMode ||
       !chainIntegrated ||
+      realModeBlockReason ||
       eligibilityBlockReason ||
       submittingRef.current ||
       txPhase === "processing" ||
@@ -351,13 +518,13 @@ export function RetailerDeskView({
       return;
     }
 
-    const nowMs = getSimulatedDemoClockMs();
+    const nowMs = getActiveClockMs();
     const check = validateWarrantyFundingForm(
       {
         deviceId: selectedDeviceId,
-        actorPkh: signingSellerHash,
+        actorPkh: effectiveSigningSellerHash,
         buyerPkh: buyerHash,
-        sellerPkh: sellerHash,
+        sellerPkh: effectiveSellerHash,
         inspectorPkh: inspectorHash,
         policyHash,
         evidenceCommitment,
@@ -382,16 +549,22 @@ export function RetailerDeskView({
       const chainService = getChainAdapter();
       const result = await chainService.fundWarranty({
         deviceId: selectedDeviceId,
-        actorPkh: signingSellerHash.trim(),
+        actorPkh: effectiveSigningSellerHash.trim(),
         buyerPkh: buyerHash.trim(),
-        sellerPkh: sellerHash.trim(),
+        sellerPkh: effectiveSellerHash.trim(),
         inspectorPkh: inspectorHash.trim(),
         policyHash: policyHash.trim(),
         evidenceCommitment: evidenceCommitment.trim(),
         collateralLovelace: DEMO_POLICY_DEFAULTS.COLLATERAL_LOVELACE,
         expiryMs: check.expiryMs,
         policySummary: policySummary.trim(),
-        simulateTxState: simulateFailure ? "failed" : "confirmed",
+        walletAddress: session.walletAddressBech32 ?? undefined,
+        walletSignTx: session.api?.signTx,
+        simulateTxState: isMockMode
+          ? simulateFailure
+            ? "failed"
+            : "confirmed"
+          : undefined,
         onTxStateChange: (update) => {
           setTxResult(update);
           if (update.state === "submitted") {
@@ -406,11 +579,19 @@ export function RetailerDeskView({
         setIsReviewing(false);
         const latestWarranties = await chainService.listWarranties();
         setWarranties(latestWarranties);
-        setHasCustomData(getSimulatedEvidenceCounts().hasStateMutations);
+        if (isMockMode) {
+          setHasCustomData(getSimulatedEvidenceCounts().hasStateMutations);
+        }
         const match =
-          latestWarranties.find((w) => w.txHash === result.txHash) ?? null;
+          latestWarranties.find(
+            (w) =>
+              w.txHash === result.txHash ||
+              (result.warrantyId && w.warrantyId === result.warrantyId)
+          ) ?? null;
         setFundedWarranty(match);
         await syncAllState(selectedDeviceId);
+      } else if (result.state === "submitted") {
+        setTxPhase("submitted");
       } else {
         setTxPhase("failed");
       }
@@ -848,11 +1029,130 @@ export function RetailerDeskView({
                     ) : null}
                   </div>
                 </>
+              ) : cardanoRuntime.isEmulator ? (
+                <>
+                  <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-950 sm:col-span-2">
+                    <p className="font-semibold">
+                      Cardano Ledger Emulator (Local Plutus V3 Escrow)
+                    </p>
+                    <p className="mt-0.5">
+                      Funded emulator accounts loaded automatically for Seller,
+                      Buyer, and Adjudicator. Transactions execute on the local
+                      emulator ledger, not a public Cardano testnet.
+                    </p>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="fund-emu-seller"
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                    >
+                      Seller PKH (56-char hex)
+                    </label>
+                    <input
+                      id="fund-emu-seller"
+                      type="text"
+                      value={effectiveSellerHash}
+                      onChange={(e) => {
+                        setSellerHashTouched(true);
+                        setSellerHash(e.target.value);
+                        setSigningSellerHash(e.target.value);
+                        setIsReviewing(false);
+                      }}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="fund-emu-buyer"
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                    >
+                      Buyer PKH (56-char hex)
+                    </label>
+                    <input
+                      id="fund-emu-buyer"
+                      type="text"
+                      value={buyerHash}
+                      onChange={(e) => {
+                        setBuyerHash(e.target.value);
+                        setIsReviewing(false);
+                      }}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="fund-emu-inspector"
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                    >
+                      Assigned Adjudicator / Inspector PKH (56-char hex)
+                    </label>
+                    <input
+                      id="fund-emu-inspector"
+                      type="text"
+                      value={inspectorHash}
+                      onChange={(e) => {
+                        setInspectorHash(e.target.value);
+                        setIsReviewing(false);
+                      }}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900"
+                    />
+                  </div>
+                </>
               ) : (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 sm:col-span-2">
-                  In real mode, seller identity must come from your connected
-                  Cardano wallet.
-                </div>
+                <>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 sm:col-span-2">
+                    Connected CIP-30 Seller PKH:{" "}
+                    <code className="font-mono font-semibold text-slate-900">
+                      {session.walletPkh ?? "Connect testnet wallet"}
+                    </code>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="fund-real-buyer"
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                    >
+                      Buyer Payment Key Hash (56-char hex)
+                    </label>
+                    <input
+                      id="fund-real-buyer"
+                      type="text"
+                      value={buyerHash}
+                      onChange={(e) => {
+                        setBuyerHash(e.target.value);
+                        setIsReviewing(false);
+                      }}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900"
+                    />
+                    {errors.buyerPkh ? (
+                      <p role="alert" className="mt-1 text-xs text-red-700">
+                        {errors.buyerPkh}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="fund-real-inspector"
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                    >
+                      Adjudicator / Inspector PKH (56-char hex)
+                    </label>
+                    <input
+                      id="fund-real-inspector"
+                      type="text"
+                      value={inspectorHash}
+                      onChange={(e) => {
+                        setInspectorHash(e.target.value);
+                        setIsReviewing(false);
+                      }}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900"
+                    />
+                    {errors.inspectorPkh ? (
+                      <p role="alert" className="mt-1 text-xs text-red-700">
+                        {errors.inspectorPkh}
+                      </p>
+                    ) : null}
+                  </div>
+                </>
               )}
 
               <div>
@@ -978,8 +1278,8 @@ export function RetailerDeskView({
                 type="submit"
                 variant="primary"
                 disabled={
-                  !isMockMode ||
                   !chainIntegrated ||
+                  Boolean(realModeBlockReason) ||
                   Boolean(eligibilityBlockReason) ||
                   txPhase === "processing" ||
                   txPhase === "submitted"
@@ -991,7 +1291,7 @@ export function RetailerDeskView({
             </div>
           </form>
 
-          {isReviewing && isMockMode ? (
+          {isReviewing ? (
             <div
               role="region"
               aria-label="Confirm warranty funding"
@@ -1001,7 +1301,13 @@ export function RetailerDeskView({
                 <h3 className="text-sm font-bold text-[#0B192C]">
                   Confirm Collateral Lock
                 </h3>
-                <SimulatedBadge />
+                {isMockMode ? (
+                  <SimulatedBadge />
+                ) : cardanoRuntime.isEmulator ? (
+                  <span className="rounded bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-900">
+                    Cardano Emulator
+                  </span>
+                ) : null}
               </div>
               <p className="text-slate-700">
                 Device:{" "}
@@ -1013,7 +1319,10 @@ export function RetailerDeskView({
               </p>
               <p className="text-slate-700">
                 Lock{" "}
-                <strong>25 simulated test ADA</strong> until{" "}
+                <strong>
+                  25 {isMockMode ? "simulated " : ""}test ADA
+                </strong>{" "}
+                until{" "}
                 <strong>{formatExpirySummaryDate(expiryDateInput)}</strong>
               </p>
               <p className="text-slate-700">Policy: {policySummary.trim()}</p>
@@ -1146,6 +1455,11 @@ export function RetailerDeskView({
                       {formatWarrantyLabel(w, devices, developerDetails)}
                     </span>
                     <WarrantyStateBadge state={w.state} />
+                    {w.isEmulator ? (
+                      <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-900">
+                        Emulator
+                      </span>
+                    ) : null}
                     {w.simulated ? <SimulatedBadge /> : null}
                   </div>
                   <p className="text-xs text-slate-700">

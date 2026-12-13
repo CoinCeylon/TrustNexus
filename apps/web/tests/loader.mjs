@@ -15,17 +15,24 @@ export async function resolve(specifier, context, nextResolve) {
     return nextResolve(pathToFileURL(fullPath).href, context);
   }
 
-  if (
-    (specifier.startsWith("./") || specifier.startsWith("../")) &&
-    !specifier.endsWith(".ts") &&
-    !specifier.endsWith(".mjs") &&
-    !specifier.endsWith(".js") &&
-    context.parentURL
-  ) {
+  if ((specifier.startsWith("./") || specifier.startsWith("../")) && context.parentURL) {
     const parentPath = fileURLToPath(context.parentURL);
-    const candidateTs = path.resolve(path.dirname(parentPath), `${specifier}.ts`);
-    if (fs.existsSync(candidateTs)) {
-      return nextResolve(pathToFileURL(candidateTs).href, context);
+    if (specifier.endsWith(".js")) {
+      const candidateJs = path.resolve(path.dirname(parentPath), specifier);
+      if (!fs.existsSync(candidateJs)) {
+        const candidateTs = path.resolve(
+          path.dirname(parentPath),
+          `${specifier.slice(0, -3)}.ts`
+        );
+        if (fs.existsSync(candidateTs)) {
+          return nextResolve(pathToFileURL(candidateTs).href, context);
+        }
+      }
+    } else if (!specifier.endsWith(".ts") && !specifier.endsWith(".mjs")) {
+      const candidateTs = path.resolve(path.dirname(parentPath), `${specifier}.ts`);
+      if (fs.existsSync(candidateTs)) {
+        return nextResolve(pathToFileURL(candidateTs).href, context);
+      }
     }
   }
 

@@ -13,14 +13,17 @@ import {
   WarrantyStateBadge,
 } from "@/components/ui/StatusBadge";
 import { InspectionEvidenceCard } from "@/features/passport/InspectionEvidenceCard";
+import { MidnightBatteryVerificationCard } from "@/features/passport/MidnightBatteryVerificationCard";
 import { PassportQrCode } from "@/features/passport/PassportQrCode";
 import { PublicInspectionHistoryCard } from "@/features/passport/PublicInspectionHistoryCard";
 import { useUiPreferences } from "@/features/preferences/UiPreferencesContext";
 import {
   type DeviceDetailsResult,
+  getChainAdapter,
   getEvidenceApiClient,
   isChainAdapterIntegrated,
 } from "@/lib/adapters";
+import { getAppConfig } from "@/lib/config";
 import type { EvidenceMode } from "@/lib/config";
 import {
   formatDisplayModel,
@@ -74,6 +77,7 @@ export function PassportDetailView({
   initialLoadError = null,
 }: PassportDetailViewProps) {
   const { developerDetails } = useUiPreferences();
+  const appConfig = getAppConfig();
   const isEvidenceMock = evidenceMode === "mock";
   const [details, setDetails] = useState<DeviceDetailsResult | null>(
     initialDetails
@@ -85,6 +89,17 @@ export function PassportDetailView({
     try {
       const service = getEvidenceApiClient();
       const latest = await service.getDevice(deviceId);
+      if (latest && chainIntegrated && !isMockMode) {
+        try {
+          const allWarranties = await getChainAdapter().listWarranties();
+          latest.warranties = allWarranties.filter(
+            (w) => w.deviceId === deviceId
+          );
+          latest.warrantiesSupported = true;
+        } catch {
+          // Keep existing warranties if Cardano temporarily unreachable.
+        }
+      }
       setDetails(latest);
       setSyncError(null);
     } catch (err) {
@@ -92,7 +107,7 @@ export function PassportDetailView({
         err instanceof Error ? err.message : "Failed to load passport."
       );
     }
-  }, [deviceId]);
+  }, [chainIntegrated, deviceId, isMockMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,6 +124,17 @@ export function PassportDetailView({
       try {
         const service = getEvidenceApiClient();
         const latest = await service.getDevice(deviceId);
+        if (latest && chainIntegrated && !isMockMode) {
+          try {
+            const allWarranties = await getChainAdapter().listWarranties();
+            latest.warranties = allWarranties.filter(
+              (w) => w.deviceId === deviceId
+            );
+            latest.warrantiesSupported = true;
+          } catch {
+            // Keep SSR warranties on transient fetch error.
+          }
+        }
         if (!cancelled) {
           setDetails(latest);
         }
@@ -124,7 +150,7 @@ export function PassportDetailView({
     return () => {
       cancelled = true;
     };
-  }, [deviceId, isEvidenceMock, initialLoadError]);
+  }, [chainIntegrated, deviceId, isEvidenceMock, isMockMode, initialLoadError]);
 
   if (syncError) {
     return (
@@ -405,13 +431,32 @@ export function PassportDetailView({
         </div>
       )}
 
+      <MidnightBatteryVerificationCard
+        deviceId={passport.deviceId}
+        inspections={
+          !isEvidenceMock && publicPassport
+            ? publicPassport.inspections.map((entry) => ({
+                evidenceId: entry.evidenceId,
+                label: `${entry.issuerLabel} (${entry.verificationStatus})`,
+              }))
+            : evidences.map((ev) => ({
+                evidenceId: ev.evidenceId,
+                label: ev.issuerLabel ?? ev.issuerId,
+              }))
+        }
+      />
+
       <Card>
         <CardHeader
           title="Collateral-Backed Warranty"
           subtitle={
             isMockMode
               ? "Simulated warranty records. Mock collateral does not represent real ADA locked on Cardano."
-              : "Blockchain: not connected."
+              : chainIntegrated
+                ? appConfig.cardanoProvider === "emulator"
+                  ? "Cardano Ledger Emulator (local Plutus V3 escrow; not public testnet)."
+                  : `Cardano ${appConfig.cardanoNetwork} testnet escrow (25 test ADA).`
+                : "Blockchain: not connected."
           }
           action={isMockMode ? <SimulatedBadge /> : undefined}
         />

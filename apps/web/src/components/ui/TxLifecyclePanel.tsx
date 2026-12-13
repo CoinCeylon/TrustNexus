@@ -139,6 +139,11 @@ export function TxLifecyclePanel({
 
         <div className="flex items-center gap-2">
           {txResult ? <TxStateBadge state={txResult.state} /> : null}
+          {txResult?.isEmulator ? (
+            <span className="inline-flex items-center rounded-md border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-indigo-900">
+              Cardano Emulator
+            </span>
+          ) : null}
           {effectiveIsMock ? <SimulatedBadge /> : null}
         </div>
       </div>
@@ -223,6 +228,7 @@ export function TxLifecyclePanel({
           <TxExplorerLink
             txHash={txResult.txHash}
             isMockRecord={effectiveIsMock}
+            isEmulator={Boolean(txResult.isEmulator)}
             isMockMode={config.isMockMode}
             network={config.cardanoNetwork}
             explorerBaseUrl={config.explorerBaseUrl}

@@ -28,6 +28,7 @@ import {
   type TxLifecyclePhase,
 } from "@/components/ui/TxLifecyclePanel";
 import { useUiPreferences } from "@/features/preferences/UiPreferencesContext";
+import { useWallet } from "@/features/wallet/WalletContext";
 import {
   getChainAdapter,
   getEvidenceApiClient,
@@ -90,6 +91,7 @@ export function WarrantyDetailView({
 }: WarrantyDetailViewProps) {
   const config = getAppConfig();
   const { developerDetails } = useUiPreferences();
+  const { session } = useWallet();
   const [details, setDetails] = useState<WarrantyDetailsResult | null>(
     initialDetails
   );
@@ -98,6 +100,10 @@ export function WarrantyDetailView({
   );
   const [nowMs, setNowMs] = useState<number>(() => Date.UTC(2026, 11, 12));
   const [hasCustomData, setHasCustomData] = useState(false);
+  const [isEmulatorMode, setIsEmulatorMode] = useState(
+    Boolean(initialDetails?.warranty.isEmulator)
+  );
+  const [advancingSlots, setAdvancingSlots] = useState(false);
 
   const [refundSellerHash, setRefundSellerHash] = useState<string>(
     initialDetails?.warranty.sellerPkh ?? DEMO_ACTOR_PRESETS.sellers[0].pkh
@@ -109,7 +115,7 @@ export function WarrantyDetailView({
   const refundLockRef = useRef(false);
 
   async function refreshWarranty() {
-    if (!isMockMode) return;
+    if (!isMockMode && !chainIntegrated) return;
     const service = getChainAdapter();
     const latest = await service.getWarrantyState(warrantyId);
     setDetails(latest);
@@ -123,24 +129,68 @@ export function WarrantyDetailView({
         // Ignore lookup error.
       }
     }
-    setNowMs(getSimulatedDemoClockMs());
-    setHasCustomData(getSimulatedEvidenceCounts().hasStateMutations);
+    if (isMockMode) {
+      setNowMs(getSimulatedDemoClockMs());
+      setHasCustomData(getSimulatedEvidenceCounts().hasStateMutations);
+    } else {
+      const statusRes = await fetch("/api/cardano/status", { cache: "no-store" })
+        .then((r) => r.json())
+        .catch(() => null);
+      if (statusRes && typeof statusRes === "object") {
+        setIsEmulatorMode(Boolean(statusRes.isEmulator));
+        setNowMs(
+          typeof statusRes.emulatorNowMs === "number"
+            ? statusRes.emulatorNowMs
+            : Date.now()
+        );
+      } else {
+        setNowMs(Date.now());
+      }
+    }
     if (latest?.warranty.sellerPkh) {
       setRefundSellerHash(latest.warranty.sellerPkh);
     }
   }
 
   useEffect(() => {
-    if (!isMockMode) return;
+    if (!isMockMode && !chainIntegrated) return;
     let cancelled = false;
     async function syncOnMount() {
       try {
         const service = getChainAdapter();
         const latest = await service.getWarrantyState(warrantyId);
-        if (!cancelled) {
+        if (!cancelled && latest) {
           setDetails(latest);
-          setNowMs(getSimulatedDemoClockMs());
-          setHasCustomData(getSimulatedEvidenceCounts().hasStateMutations);
+          if (latest.warranty.sellerPkh) {
+            setRefundSellerHash(latest.warranty.sellerPkh);
+          }
+          if (latest.warranty.isEmulator) {
+            setIsEmulatorMode(true);
+          }
+        }
+        if (isMockMode) {
+          if (!cancelled) {
+            setNowMs(getSimulatedDemoClockMs());
+            setHasCustomData(getSimulatedEvidenceCounts().hasStateMutations);
+          }
+        } else {
+          const statusRes = await fetch("/api/cardano/status", {
+            cache: "no-store",
+          })
+            .then((r) => r.json())
+            .catch(() => null);
+          if (!cancelled) {
+            if (statusRes && typeof statusRes === "object") {
+              setIsEmulatorMode(Boolean(statusRes.isEmulator));
+              setNowMs(
+                typeof statusRes.emulatorNowMs === "number"
+                  ? statusRes.emulatorNowMs
+                  : Date.now()
+              );
+            } else {
+              setNowMs(Date.now());
+            }
+          }
         }
         if (!cancelled && latest?.warranty.deviceId && !initialDeviceModel) {
           try {
@@ -156,11 +206,28 @@ export function WarrantyDetailView({
         // Keep initial SSR details if sync fails.
       }
     }
-    syncOnMount();
+    void syncOnMount();
     return () => {
       cancelled = true;
     };
-  }, [warrantyId, isMockMode, initialDeviceModel]);
+  }, [warrantyId, isMockMode, chainIntegrated, initialDeviceModel]);
+
+  async function handleAdvanceEmulatorSlots(slots = 200) {
+    if (advancingSlots || !isEmulatorMode) return;
+    setAdvancingSlots(true);
+    try {
+      const res = await fetch("/api/cardano/emulator/advance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slots }),
+      });
+      if (res.ok) {
+        await refreshWarranty();
+      }
+    } finally {
+      setAdvancingSlots(false);
+    }
+  }
 
   if (unavailableReason) {
     return (
@@ -232,7 +299,6 @@ export function WarrantyDetailView({
 
   async function handleExecuteRefund() {
     if (
-      !isMockMode ||
       !chainIntegrated ||
       refundLockRef.current ||
       refundTxPhase === "processing" ||
@@ -247,10 +313,20 @@ export function WarrantyDetailView({
 
     try {
       const service = getChainAdapter();
+      const actorPkh =
+        !isMockMode && !isEmulatorMode && session.walletPkh
+          ? session.walletPkh
+          : refundSellerHash.trim();
       const result = await service.refundWarranty({
         warrantyId: warranty.warrantyId,
-        actorPkh: refundSellerHash.trim(),
-        simulateTxState: simulateRefundFail ? "failed" : "confirmed",
+        actorPkh,
+        walletAddress: session.walletAddressBech32 ?? undefined,
+        walletSignTx: session.api?.signTx,
+        simulateTxState: isMockMode
+          ? simulateRefundFail
+            ? "failed"
+            : "confirmed"
+          : undefined,
         onTxStateChange: (update) => {
           setRefundTxResult(update);
           if (update.state === "submitted") {
@@ -263,6 +339,8 @@ export function WarrantyDetailView({
         setRefundTxPhase("confirmed");
         setConfirmingRefund(false);
         await refreshWarranty();
+      } else if (result.state === "submitted") {
+        setRefundTxPhase("submitted");
       } else {
         setRefundTxPhase("failed");
       }
@@ -274,7 +352,7 @@ export function WarrantyDetailView({
         error:
           err instanceof Error
             ? err.message
-            : "Simulated seller refund failed.",
+            : "Seller refund failed.",
       });
     } finally {
       refundLockRef.current = false;
@@ -452,6 +530,7 @@ export function WarrantyDetailView({
                 <TxExplorerLink
                   txHash={warranty.txHash}
                   isMockRecord={Boolean(warranty.simulated)}
+                  isEmulator={Boolean(warranty.isEmulator)}
                   isMockMode={config.isMockMode}
                   network={config.cardanoNetwork}
                   explorerBaseUrl={config.explorerBaseUrl}
@@ -521,6 +600,7 @@ export function WarrantyDetailView({
                     <TxExplorerLink
                       txHash={warranty.txHash}
                       isMockRecord={Boolean(warranty.simulated)}
+                      isEmulator={Boolean(warranty.isEmulator)}
                       isMockMode={config.isMockMode}
                       network={config.cardanoNetwork}
                       explorerBaseUrl={config.explorerBaseUrl}
@@ -572,12 +652,12 @@ export function WarrantyDetailView({
               </div>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  refundEligibility.eligible && isMockMode
+                  refundEligibility.eligible && chainIntegrated
                     ? "bg-teal-100 text-teal-900"
                     : "bg-amber-100 text-amber-900"
                 }`}
               >
-                {!isMockMode
+                {!chainIntegrated
                   ? "UNAVAILABLE"
                   : refundEligibility.eligible
                     ? "ELIGIBLE"
@@ -588,6 +668,23 @@ export function WarrantyDetailView({
             <p className="text-xs text-slate-700">
               {formatDisplayText(refundEligibility.reason, developerDetails)}
             </p>
+
+            {isEmulatorMode && !isMockMode && warranty.state === "ACTIVE" ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-indigo-200 bg-indigo-50 p-2.5 text-xs text-indigo-950">
+                <span>
+                  Emulator Ledger Time: {formatUtcDateTime(nowMs)}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={advancingSlots}
+                  onClick={() => void handleAdvanceEmulatorSlots(200)}
+                >
+                  {advancingSlots ? "Advancing..." : "Advance Emulator Time (+200 slots)"}
+                </Button>
+              </div>
+            ) : null}
 
             {isMockMode ? (
               <div className="grid gap-3 pt-1 sm:grid-cols-2">
@@ -632,10 +729,11 @@ export function WarrantyDetailView({
               </div>
             ) : null}
 
-            {confirmingRefund && isMockMode ? (
+            {confirmingRefund && chainIntegrated ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
                 <span>
-                  Confirm refunding 25 simulated test ADA back to the seller?
+                  Confirm refunding 25 {isMockMode ? "simulated " : ""}test ADA
+                  back to the seller?
                 </span>
                 <div className="flex gap-2">
                   <Button
@@ -665,19 +763,18 @@ export function WarrantyDetailView({
                 <Button
                   type="button"
                   variant={
-                    refundEligibility.eligible && isMockMode
+                    refundEligibility.eligible && chainIntegrated
                       ? "secondary"
                       : "outline"
                   }
                   size="sm"
                   disabled={
-                    !isMockMode ||
                     !chainIntegrated ||
                     !refundEligibility.eligible
                   }
                   onClick={() => setConfirmingRefund(true)}
                 >
-                  {isMockMode ? "Refund Expired Warranty" : "Refund Unavailable"}
+                  {chainIntegrated ? "Refund Expired Warranty" : "Refund Unavailable"}
                 </Button>
               </div>
             )}

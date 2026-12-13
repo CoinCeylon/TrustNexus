@@ -4,6 +4,11 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  serverExternalPackages: [
+    "@lucid-evolution/lucid",
+    "@trustnexus/cardano",
+    "@trustnexus/privacy-demo",
+  ],
   turbopack: {
     rules: {
       "*.css": {

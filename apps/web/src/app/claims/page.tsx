@@ -6,6 +6,7 @@ import {
   getEvidenceApiClient,
   isChainAdapterIntegrated,
 } from "@/lib/adapters";
+import { loadSsrCardanoWarranties } from "@/lib/cardano/ssr-loader";
 import { getAppConfig } from "@/lib/config";
 import type { Claim, DevicePassport, Warranty } from "@/types/shared.temp";
 
@@ -30,10 +31,17 @@ async function ClaimsDeskLoader({
   let chainUnavailableMsg: string | null = null;
 
   try {
-    [claims, warranties] = await Promise.all([
-      chainAdapter.listClaims(),
-      chainAdapter.listWarranties(),
-    ]);
+    if (config.isCardanoConfigured) {
+      const ssr = await loadSsrCardanoWarranties();
+      claims = ssr.claims;
+      warranties = ssr.warranties;
+      chainUnavailableMsg = ssr.error;
+    } else {
+      [claims, warranties] = await Promise.all([
+        chainAdapter.listClaims(),
+        chainAdapter.listWarranties(),
+      ]);
+    }
   } catch (err) {
     chainUnavailableMsg =
       err instanceof Error

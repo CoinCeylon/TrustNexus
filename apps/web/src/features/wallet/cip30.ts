@@ -17,6 +17,10 @@ export interface Cip30WalletApi {
   getUsedAddresses?: () => Promise<string[]>;
   getUnusedAddresses?: () => Promise<string[]>;
   getChangeAddress?: () => Promise<string>;
+  getUtxos?: () => Promise<string[]>;
+  getCollateral?: () => Promise<string[]>;
+  signTx?: (txCborHex: string, partialSign?: boolean) => Promise<string>;
+  submitTx?: (signedTxCborHex: string) => Promise<string>;
   experimental?: {
     on?: (eventName: string, callback: (...args: unknown[]) => void) => void;
     off?: (eventName: string, callback: (...args: unknown[]) => void) => void;
@@ -48,6 +52,10 @@ export interface WalletSession {
   networkId: number | null;
   /** Raw CIP-30 encoded hex address bytes (not decoded Bech32 or PKH). */
   encodedAddressHex: string | null;
+  /** Bech32 address decoded on the server via Lucid getAddressDetails. */
+  walletAddressBech32?: string | null;
+  /** 56-hex payment key hash decoded on the server via Lucid getAddressDetails. */
+  walletPkh?: string | null;
   isMainnetBlocked: boolean;
   error: string | null;
   /** Held strictly in memory; never persisted to localStorage. */
@@ -61,6 +69,8 @@ export const INITIAL_WALLET_SESSION: WalletSession = {
   walletNetwork: "unknown",
   networkId: null,
   encodedAddressHex: null,
+  walletAddressBech32: null,
+  walletPkh: null,
   isMainnetBlocked: false,
   error: null,
   api: null,

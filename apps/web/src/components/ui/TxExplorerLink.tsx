@@ -5,6 +5,7 @@ import { buildRealTxExplorerUrl } from "@/lib/explorer";
 interface TxExplorerLinkProps {
   txHash: string;
   isMockRecord?: boolean;
+  isEmulator?: boolean;
   isMockMode: boolean;
   network: CardanoNetwork;
   explorerBaseUrl?: string;
@@ -13,6 +14,7 @@ interface TxExplorerLinkProps {
 export function TxExplorerLink({
   txHash,
   isMockRecord = false,
+  isEmulator = false,
   isMockMode,
   network,
   explorerBaseUrl,
@@ -20,6 +22,7 @@ export function TxExplorerLink({
   const result = buildRealTxExplorerUrl({
     txHash,
     isMockRecord,
+    isEmulator,
     isMockMode,
     network,
     explorerBaseUrl,

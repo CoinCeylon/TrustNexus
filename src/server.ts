@@ -240,5 +240,10 @@ if (process.argv[1]?.endsWith("server.ts")) {
   const app = buildApp(new EvidenceStore(path, Buffer.from(key, "hex")), {
     admin, retailer, buyer: process.env.EVIDENCE_BUYER_TOKEN, integration: process.env.EVIDENCE_INTEGRATION_TOKEN,
   });
-  await app.listen({ port: 3000, host: "127.0.0.1" });
+  const port = Number(process.env.PORT ?? "3002");
+  const host = process.env.HOST ?? "127.0.0.1";
+
+  await app.listen({ port, host });
+
+  console.log(`Evidence API ready on http://${host}:${port}`);
 }

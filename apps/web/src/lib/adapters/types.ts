@@ -157,6 +157,8 @@ export interface FundWarrantyInput {
   collateralLovelace: string;
   expiryMs: number;
   policySummary?: string;
+  walletAddress?: string;
+  walletSignTx?: (txCborHex: string, partialSign?: boolean) => Promise<string>;
   simulateTxState?: TxState;
   onTxStateChange?: (tx: TxResult) => void;
 }
@@ -169,6 +171,10 @@ export interface OpenClaimInput {
   evidenceId: string;
   actorPkh: string;
   resolutionDeadlineMs: number;
+  faultCode?: "POWER_FAILURE" | "DISPLAY_FAILURE";
+  faultSummary?: string;
+  walletAddress?: string;
+  walletSignTx?: (txCborHex: string, partialSign?: boolean) => Promise<string>;
   simulateTxState?: TxState;
   onTxStateChange?: (tx: TxResult) => void;
 }
@@ -182,6 +188,10 @@ export interface DecideClaimInput {
   actorPkh: string;
   decision: "APPROVE" | "REJECT";
   decisionReason?: string;
+  evidenceId?: string;
+  recipientAddress?: string;
+  walletAddress?: string;
+  walletSignTx?: (txCborHex: string, partialSign?: boolean) => Promise<string>;
   simulateTxState?: TxState;
   onTxStateChange?: (tx: TxResult) => void;
 }
@@ -192,6 +202,8 @@ export interface DecideClaimInput {
 export interface RefundWarrantyInput {
   warrantyId: string;
   actorPkh: string;
+  walletAddress?: string;
+  walletSignTx?: (txCborHex: string, partialSign?: boolean) => Promise<string>;
   simulateTxState?: TxState;
   onTxStateChange?: (tx: TxResult) => void;
 }

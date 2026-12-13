@@ -49,6 +49,28 @@ Confirmed against `C:\Users\User\Downloads\truecircuit-member2-v2\TrustNexus-mai
 ---
 
 ## D. Open Dependencies for Phase 4B.2 & Final Team Integration
-- **Member 2:** CLI `src/server.ts` entrypoint hardcodes port `3000` (conflicts with Next.js unless launched via `buildApp` on port `3002`); `ClaimReportV1` & `/v1/claims/*` server integration will be consumed by backend/integration services when Cardano claim contracts land.
-- **Member 1 (Phase 4B.2):** `packages/cardano/` implementing `ChainAdapter`, CIP-30 wallet tx construction, Preprod/Preview testnet submission & confirmation, and `ClaimEvidenceExport` binding (`isClaimEvidenceExportDto` prepared).
+- **Member 2:** `src/server.ts` defaults to `PORT ?? 3002` on `HOST ?? 127.0.0.1` (`http://127.0.0.1:3002`) so it runs alongside Next.js (`3000`); `ClaimReportV1` & `/v1/claims/*` server routes are consumed by [src/lib/cardano/server-service.ts](src/lib/cardano/server-service.ts).
+- **Member 1 (Integrated — Local Emulator Verified; Public Testnet Unverified):** `packages/cardano/` is integrated via server API routes (`/api/cardano/*`) and `RealCardanoChainAdapter`. Local Plutus V3 Emulator flows pass; public Preview/Preprod testnet submission through the integrated frontend has not been executed.
 - **Member 5:** Shared `packages/shared/` types replacing `src/types/shared.temp.ts`, monorepo CI, and Apache 2.0 `LICENSE`.
+
+---
+
+## E. Midnight Battery Privacy Verification (Member 4 Integration)
+Implemented in [src/lib/privacy/midnight-battery.ts](src/lib/privacy/midnight-battery.ts), [src/app/api/privacy/battery/verify/route.ts](src/app/api/privacy/battery/verify/route.ts), and [src/features/passport/MidnightBatteryVerificationCard.tsx](src/features/passport/MidnightBatteryVerificationCard.tsx):
+- **Policy:** `BATTERY_POLICY_HASH` (`498ea5d08b4993fba880dc5206d187ffa97817a57a608876d1b998c9a09959f9`, SHA-256 of `trustnexus.midnight.battery.v1:80<=percentage<=100`), verifying an 80%–100% synthetic battery reading without exposing the reading, 32-byte salt, witnesses, or wallet secrets.
+- **Server-only Configuration:**
+  - `MIDNIGHT_INDEXER_URL` (default `http://127.0.0.1:8088/api/v4/graphql`)
+  - `MIDNIGHT_INDEXER_WS_URL` (default `ws://127.0.0.1:8088/api/v4/graphql/ws`)
+  - `MIDNIGHT_TRUSTED_REPORTS_JSON` (server-side allowlist of `{ contractAddress, commitment, deviceId?, evidenceId?, inspectorLabel? }`; never `NEXT_PUBLIC_*`)
+- **Trust & Failure Boundaries:** Browser inputs never override the server allowlist or commitments; private witness/reading/salt fields are rejected (`400 PRIVATE_DATA_REJECTED`); missing Compact artifacts (`packages/privacy/dist/battery`), empty server allowlist, or unreachable Midnight indexer return `503` (`outcome: "unavailable"`, `verified: false`) without fabricating proofs.
+
+---
+
+## F. Cardano Warranty Escrow Integration (Member 1 Integration)
+Implemented in [src/lib/cardano/server-service.ts](src/lib/cardano/server-service.ts), [src/lib/adapters/real-cardano-adapter.ts](src/lib/adapters/real-cardano-adapter.ts), and `src/app/api/cardano/*`:
+- **Configuration (`NEXT_PUBLIC_ADAPTER_MODE=real`):**
+  - `NEXT_PUBLIC_CARDANO_PROVIDER`: `"none"` (default, preserves `NotIntegratedError` boundary) | `"emulator"` (local Lucid Emulator with 3 funded role accounts) | `"preview"` | `"preprod"`.
+  - `NEXT_PUBLIC_CARDANO_NETWORK`: `"preview"` or `"preprod"` (`mainnet` strictly rejected; must match `NEXT_PUBLIC_CARDANO_PROVIDER` when using `"preview"` or `"preprod"`).
+  - Server-only secrets (NEVER `NEXT_PUBLIC_*`): `EVIDENCE_ADMIN_TOKEN`, `EVIDENCE_INTEGRATION_TOKEN`, `BLOCKFROST_PREVIEW_PROJECT_ID`, `BLOCKFROST_PREPROD_PROJECT_ID`.
+- **Network & Explorer Rules:** Member 1's emulator transactions run in-process via `@trustnexus/cardano`; `isEmulator: true` disables public explorer links so local transactions are never presented as public blockchain transactions. Live `"preview"` or `"preprod"` mode signs unsigned CBOR via CIP-30 browser wallets and settles via `createBlockfrostSettlementHistory` when Blockfrost credentials are present.
+- **Cross-Member Evidence Binding:** Funding verifies device existence, absence of `IDENTITY_CONFLICT` / `NON_COMPLIANT`, and at least one `VERIFIED` inspection in Member 2 before supplying `complianceStatus: "DOCUMENTED"` to `createWarrantyAdapter.fundWarranty()`. Claim submission stores private fault details off-chain (`/api/cardano/claims/private`), assigns claims (`/v1/claims/assignments`), submits Ed25519-signed claim evidence (`/v1/claims/evidence`), and resolves `getClaimEvidence()` server-side into `decideClaim()`.

@@ -128,6 +128,20 @@ export interface Warranty {
   policySummary?: string;
   /** PROPOSED: True for synthetic Phase 1–3 demo fixtures. */
   simulated?: boolean;
+  /** Cardano ledger source when backed by Member 1's adapter. */
+  ledgerSource?: "mock" | "emulator" | "preview" | "preprod";
+  /** True when executed on the local Lucid Cardano emulator rather than public testnet. */
+  isEmulator?: boolean;
+  /** Confirmed Cardano payout/refund settlement metadata if state token was burned. */
+  settlementReceipt?: {
+    state: "PAID" | "REFUNDED";
+    txHash: string;
+    outputIndex: number;
+    recipientAddress: string;
+    collateralLovelace: string;
+    claimId?: string;
+    claimEvidenceCommitment?: string;
+  };
 }
 
 /**
@@ -150,6 +164,8 @@ export interface Claim {
   decisionNote?: string;
   /** PROPOSED: True for synthetic Phase 1–3 demo fixtures. */
   simulated?: boolean;
+  /** True when backed by the local Cardano emulator rather than public testnet. */
+  isEmulator?: boolean;
 }
 
 /**
@@ -159,4 +175,8 @@ export interface TxResult {
   txHash: string;
   state: TxState;
   error?: string;
+  warrantyId?: string;
+  claimId?: string;
+  isEmulator?: boolean;
+  ledgerSource?: "mock" | "emulator" | "preview" | "preprod";
 }

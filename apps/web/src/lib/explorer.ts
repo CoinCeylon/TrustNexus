@@ -116,6 +116,7 @@ export function buildRealTxExplorerUrl(params: {
   txHash: string;
   isMockRecord: boolean;
   isMockMode: boolean;
+  isEmulator?: boolean;
   network: CardanoNetwork;
   explorerBaseUrl: string | undefined;
 }): ExplorerLinkResult {
@@ -125,6 +126,15 @@ export function buildRealTxExplorerUrl(params: {
       url: null,
       reason:
         "Explorer links are disabled for simulated mock transactions.",
+    };
+  }
+
+  if (params.isEmulator) {
+    return {
+      available: false,
+      url: null,
+      reason:
+        "Explorer links are disabled for local Cardano emulator transactions.",
     };
   }
 
