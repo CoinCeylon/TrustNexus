@@ -1,0 +1,20 @@
+pragma language_version 0.29;
+
+import CompactStandardLibrary;
+
+export sealed ledger reportCommitment: Bytes<32>;
+export ledger eligibilityProven: Boolean;
+
+constructor(commitment: Bytes<32>) {
+  reportCommitment = disclose(commitment);
+}
+
+export pure circuit commitBattery(reading: Uint<8>, salt: Bytes<32>): Bytes<32> {
+  return persistentCommit<Uint<8>>(reading, salt);
+}
+
+export circuit proveEligibility(reading: Uint<8>, salt: Bytes<32>): [] {
+  assert(commitBattery(reading, salt) == reportCommitment, "Battery report commitment mismatch");
+  assert(reading >= 80 && reading <= 100, "Battery reading must be between 80 and 100");
+  eligibilityProven = true;
+}

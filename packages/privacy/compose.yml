@@ -1,0 +1,44 @@
+# Local devnet configuration adapted from Midnight Foundation's example-hello-world
+# (Apache-2.0), revision 053b0b7800ce19c1bdabc7cd3ad490bcccf162ef.
+name: trustnexus-midnight
+services:
+  node:
+    image: midnightntwrk/midnight-node:2.1.101@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a
+    ports:
+      - "127.0.0.1:9944:9944"
+    environment:
+      CFG_PRESET: dev
+      SIDECHAIN_BLOCK_BENEFICIARY: "04bcf7ad3be7a5c790460be82a713af570f22e0f801f6659ab8e84a52be6969e"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          h=$$(curl -sf -H 'Content-Type: application/json'
+          -d '{"id":1,"jsonrpc":"2.0","method":"chain_getHeader","params":[]}'
+          http://localhost:9944) && ! echo "$$h" | grep -q '"number":"0x0"'
+      interval: 2s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+  indexer:
+    image: midnightntwrk/indexer-standalone:4.4.101@sha256:119f35db548ba1c390845f215bb1e928e73038bef7c315825aee0461bd54499d
+    ports:
+      - "127.0.0.1:8088:8088"
+    environment:
+      APP__INFRA__NODE__URL: ws://node:9944
+      APP__APPLICATION__NETWORK_ID: undeployed
+      APP__INFRA__STORAGE__PASSWORD: indexer
+      APP__INFRA__PUB_SUB__PASSWORD: indexer
+      APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD: indexer
+      APP__INFRA__SECRET: "303132333435363738393031323334353637383930313233343536373839303132"
+      APP__INFRA__SPO_NODE__URL: ws://node:9944
+      APP__INFRA__SPO_NODE__BLOCKFROST_ID: e2e-test-dummy-id
+    healthcheck:
+      test: ["CMD-SHELL", "cat /var/run/indexer-standalone/running"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    depends_on:
+      node:
+        condition: service_healthy
