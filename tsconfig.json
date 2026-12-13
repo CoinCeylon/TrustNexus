@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "test", "services/evidence"]
+  "include": ["src", "test", "tests/security", "services/evidence"]
 }
