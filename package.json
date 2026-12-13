@@ -7,7 +7,9 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "demo:evidence": "tsx services/evidence/demo.ts",
-    "test": "tsx --test test/**/*.test.ts",
+    "test": "tsx --test test/**/*.test.ts tests/security/*.test.ts && npm run test:security:web",
+    "test:security": "tsx --test tests/security/*.test.ts && npm run test:security:web",
+    "test:security:web": "node --experimental-strip-types --import ./apps/web/tests/alias-hook.mjs --test tests/security/*.test.mjs",
     "check": "tsc --noEmit"
   },
   "dependencies": {

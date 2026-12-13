@@ -20,6 +20,7 @@ import {
 } from "@/features/warranty/validation";
 import { runPhase4ATests } from "./phase4a.test";
 import { runPhase4B1Tests } from "./phase4b1.test";
+import { runMidnightPrivacyTests } from "./midnight-privacy.test";
 
 const FIXTURE_1_ID = "11111111-1111-4111-8111-111111111101";
 const FIXTURE_2_ID = "22222222-2222-4222-8222-222222222202";
@@ -196,7 +197,8 @@ async function main() {
   await runPhase2And3Regression();
   await runPhase4ATests();
   await runPhase4B1Tests();
-  console.log("ALL PHASE 4A & 4B.1 TESTS PASSED");
+  await runMidnightPrivacyTests();
+  console.log("ALL PHASE 4A, 4B.1 & MIDNIGHT PRIVACY TESTS PASSED");
 }
 
 main().catch((err) => {

@@ -13,6 +13,7 @@ import {
   WarrantyStateBadge,
 } from "@/components/ui/StatusBadge";
 import { InspectionEvidenceCard } from "@/features/passport/InspectionEvidenceCard";
+import { MidnightBatteryVerificationCard } from "@/features/passport/MidnightBatteryVerificationCard";
 import { PassportQrCode } from "@/features/passport/PassportQrCode";
 import { PublicInspectionHistoryCard } from "@/features/passport/PublicInspectionHistoryCard";
 import { useUiPreferences } from "@/features/preferences/UiPreferencesContext";
@@ -404,6 +405,21 @@ export function PassportDetailView({
           )}
         </div>
       )}
+
+      <MidnightBatteryVerificationCard
+        deviceId={passport.deviceId}
+        inspections={
+          !isEvidenceMock && publicPassport
+            ? publicPassport.inspections.map((entry) => ({
+                evidenceId: entry.evidenceId,
+                label: `${entry.issuerLabel} (${entry.verificationStatus})`,
+              }))
+            : evidences.map((ev) => ({
+                evidenceId: ev.evidenceId,
+                label: ev.issuerLabel ?? ev.issuerId,
+              }))
+        }
+      />
 
       <Card>
         <CardHeader
