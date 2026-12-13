@@ -65,6 +65,28 @@ export function decodeWarranty(datum) {
   return { warranty, claim };
 }
 
+export function decodeReceipt(datum) {
+  if (!datum) return null;
+  try {
+    const { index, fields } = Data.from(datum);
+    if (index === 1 && fields?.length === 1) {
+      const [warrantyId] = fields;
+      checkHex(warrantyId, 32, "Warranty ID");
+      return { state: "REFUNDED", warrantyId };
+    }
+    if (index === 0 && fields?.length === 3) {
+      const [warrantyId, claimId, claimEvidenceCommitment] = fields;
+      checkHex(warrantyId, 32, "Warranty ID");
+      checkHex(claimId, 32, "Claim ID");
+      checkHex(claimEvidenceCommitment, 32, "Claim evidence commitment");
+      return { state: "PAID", warrantyId, claimId, claimEvidenceCommitment };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function inline(value) {
   return { kind: "inline", value };
 }

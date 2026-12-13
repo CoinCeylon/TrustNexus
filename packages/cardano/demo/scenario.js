@@ -7,8 +7,8 @@ const blueprint = JSON.parse(readFileSync(
   new URL("../../../contracts/cardano/plutus.json", import.meta.url), "utf8",
 ));
 
-export function adapter(lucid) {
-  return createWarrantyAdapter({ lucid, blueprint });
+export function adapter(lucid, settlementHistory) {
+  return createWarrantyAdapter({ lucid, blueprint, settlementHistory });
 }
 
 export async function demoTerms({ seller, buyer, adjudicator }, expiryMs, deviceId) {

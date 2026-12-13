@@ -7,8 +7,10 @@ import {
   inline, maxResolutionWindowMs, referenceData, referenceId,
 } from "./data.js";
 import { checkClaimEvidence } from "./evidence.js";
+import { findPayoutReceipt } from "./settlement.js";
 
 export { getClaimEvidence } from "./evidence.js";
+export { createBlockfrostSettlementHistory } from "./settlement.js";
 
 const validityMs = 120_000;
 
@@ -16,10 +18,13 @@ const validityMs = 120_000;
  * Create a testnet warranty adapter with an injected Lucid provider and signer.
  * Load the compiled Aiken blueprint and select a CIP-30 wallet on Lucid before building.
  */
-export function createWarrantyAdapter({ lucid, blueprint }) {
+export function createWarrantyAdapter({ lucid, blueprint, settlementHistory }) {
   const { network } = lucid.config();
   if (!["Preview", "Preprod", "Custom"].includes(network)) {
     throw new Error("Use Cardano Preview, Preprod, or a local Cardano network");
+  }
+  if (settlementHistory && settlementHistory.network !== network) {
+    throw new Error("Settlement history must use the same Cardano network as the warranty adapter");
   }
 
   const spend = blueprint.validators.find(({ title }) => title === "warranty.escrow.spend");
@@ -191,7 +196,45 @@ export function createWarrantyAdapter({ lucid, blueprint }) {
 
   async function getWarrantyState(warrantyId) {
     const record = await findWarranty(warrantyId);
-    return record && { warranty: record.warranty, claims: record.claims };
+    if (record) return { warranty: record.warranty, claims: record.claims };
+    return settlementHistory ? findSettlement(warrantyId) : null;
+  }
+
+  async function findSettlement(warrantyId) {
+    const stateAsset = unit(warrantyId);
+    const burn = await settlementHistory.getBurn(stateAsset);
+    if (!burn) return null;
+    checkHex(burn.txHash, 32, "Settlement transaction hash");
+    const inputs = burn.inputs.filter((utxo) =>
+      utxo.address === scriptAddress && utxo.assets[stateAsset] === 1n,
+    );
+    if (inputs.length !== 1 || burn.outputs.some((utxo) => utxo.assets[stateAsset] !== undefined)) {
+      throw new Error("Settlement transaction is missing the spent warranty token");
+    }
+    const [escrow] = inputs;
+    const { warranty, claims: [claim] } = fromUtxo(escrow, warrantyId);
+    const settlement = findPayoutReceipt(
+      burn.outputs.filter((utxo) => utxo.txHash === burn.txHash), warranty, claim,
+    );
+    const claims = claim ? [{
+      warrantyId,
+      claimId: claim.claimId,
+      openedAt: claim.openedAt,
+      resolutionDeadlineMs: claim.resolutionDeadlineMs,
+      status: "APPROVED",
+      decisionTxHash: burn.txHash,
+    }] : [];
+    return {
+      warranty: { ...warranty, state: settlement.state, txHash: burn.txHash },
+      claims,
+      settlement,
+    };
+  }
+
+  async function getSettlementReceipt(warrantyId) {
+    checkHex(warrantyId, 32, "Warranty ID");
+    if (!settlementHistory) throw new Error("Settlement history is not configured");
+    return (await findSettlement(warrantyId))?.settlement ?? null;
   }
 
   async function listRecords() {
@@ -204,7 +247,7 @@ export function createWarrantyAdapter({ lucid, blueprint }) {
 
   return {
     policyId, scriptAddress, fundWarranty, openClaim, decideClaim, refundWarranty,
-    getWarrantyState,
+    getWarrantyState, getSettlementReceipt,
     listWarranties: async () => (await listRecords()).map(({ warranty }) => warranty),
     listClaims: async () => (await listRecords()).flatMap(({ claims }) => claims),
   };

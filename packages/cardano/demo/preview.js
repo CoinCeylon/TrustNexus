@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { Blockfrost, CML, Koios, Lucid, credentialToAddress, generatePrivateKey,
   keyHashToCredential } from "@lucid-evolution/lucid";
-import { signAndSubmit } from "../src/index.js";
+import { createBlockfrostSettlementHistory, signAndSubmit } from "../src/index.js";
 import { adapter, confirm, demoTerms, runPayout, syntheticEvidence } from "./scenario.js";
 
 const roles = ["seller", "buyer", "adjudicator"];
@@ -39,6 +39,19 @@ async function run(action, warrantyId) {
     throw new Error(`Supply the warranty ID for ${action}`);
   }
 
+  const { provider, settlementHistory } = previewProvider();
+  if (action === "state") {
+    const lucid = await Lucid(provider, "Preview");
+    const client = adapter(lucid, settlementHistory);
+    const record = await client.getWarrantyState(warrantyId);
+    const result = !record && !settlementHistory ? {
+      warrantyId, state: "NO_LIVE_ESCROW",
+      next: "Set BLOCKFROST_PREVIEW_PROJECT_ID to look up confirmed settlements",
+    } : record;
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
   const keys = Object.fromEntries(roles.map((role) => [role, process.env[envName(role)]]));
   if (Object.values(keys).some((key) => !key)) {
     throw new Error("Configure three dedicated Preview keys or run the init command");
@@ -47,9 +60,6 @@ async function run(action, warrantyId) {
     printAddresses(keys);
     return;
   }
-  const projectId = process.env.BLOCKFROST_PREVIEW_PROJECT_ID;
-  const provider = projectId ? new Blockfrost("https://cardano-preview.blockfrost.io/api/v0", projectId)
-    : new Koios("https://preview.koios.rest/api/v1");
   const context = Object.fromEntries(await Promise.all(roles.map(async (role) => {
     const lucid = await Lucid(provider, "Preview");
     lucid.selectWallet.fromPrivateKey(keys[role]);
@@ -59,10 +69,6 @@ async function run(action, warrantyId) {
   const client = adapter(seller);
   const clock = (lucid) => lucid.slotToUnixTime(lucid.currentSlot());
 
-  if (action === "state") {
-    console.log(JSON.stringify(await client.getWarrantyState(warrantyId), null, 2));
-    return;
-  }
   if (action === "run" || action === "fund") {
     const terms = await demoTerms(context, clock(seller) + 900_000, randomUUID());
     if (action === "run") {
@@ -88,6 +94,17 @@ async function run(action, warrantyId) {
     warrantyId, claimId: claim.claimId, decision: action.toUpperCase(),
     evidence: syntheticEvidence(warranty, claim, clock(adjudicator)),
   }));
+}
+
+function previewProvider() {
+  const projectId = process.env.BLOCKFROST_PREVIEW_PROJECT_ID?.trim();
+  if (projectId) {
+    return {
+      provider: new Blockfrost("https://cardano-preview.blockfrost.io/api/v0", projectId),
+      settlementHistory: createBlockfrostSettlementHistory({ network: "Preview", projectId }),
+    };
+  }
+  return { provider: new Koios("https://preview.koios.rest/api/v1") };
 }
 
 async function submit(lucid, prepared) {
