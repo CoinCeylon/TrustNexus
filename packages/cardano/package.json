@@ -1,0 +1,16 @@
+{
+  "name": "@trustnexus/cardano",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "import": "./src/index.js" }
+  },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "demo": "node demo/emulator.js",
+    "demo:preview": "node --env-file-if-exists=.env demo/preview.js"
+  },
+  "dependencies": { "@lucid-evolution/lucid": "0.8.9" }
+}
