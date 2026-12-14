@@ -1,11 +1,12 @@
 # TrueCircuit — Independent Electronics Trust Network
 
 > **Verify what a seller claims. Back the promise with real collateral.**  
-> **UniHack 2026 Submission** • **Organizer:** CoinCeylon • **Repository:** [https://github.com/CoinCeylon/TrustNexus](https://github.com/CoinCeylon/TrustNexus)
+> **Team Vinmeen** • **University of Peradeniya** • **UniHack 2026 (CoinCeylon)**  
+> **Official Repository:** [https://github.com/CoinCeylon/TrustNexus](https://github.com/CoinCeylon/TrustNexus)
 
-TrueCircuit is an electronics verification, digital device passport, collateral-backed warranty escrow, and privacy-preserving eligibility platform built on **Cardano**, **Aiken**, **Fastify + SQLite**, **Next.js**, and **Midnight (Compact)**.
+TrueCircuit (repository name: **TrustNexus**) combines independent electronics inspections, opaque digital device passports, Ed25519-signed evidence, and Cardano collateral-backed warranty escrow, alongside an optional Midnight zero-knowledge privacy verification implementation (note: live Midnight proof verification is host-dependent and currently unavailable without Docker, Compact artifacts, and local devnet services).
 
-*(Project Name: **TrueCircuit** • GitHub Repository Name: **TrustNexus** • Target Submission: **14 December 2026, 12:00 Noon SLT**)*
+*(Target Submission Deadline: **14 December 2026, 12:00 Noon SLT**)*
 
 ---
 
@@ -13,12 +14,31 @@ TrueCircuit is an electronics verification, digital device passport, collateral-
 
 **Demo video:** [To be added before final submission]
 
-*(An unlisted YouTube link demonstrating the full workflow will be linked here prior to final submission.)*
+*(An unlisted YouTube link demonstrating the full workflow will be linked here prior to final submission. The submission is incomplete until a working demo video link is provided.)*
+
+---
+
+## Submission Status
+
+| Component | Verification Status |
+| --- | --- |
+| Next.js Frontend (`apps/web`) | Working |
+| Fastify Evidence API and SQLite (`src/`, `services/evidence/`) | Working |
+| Ed25519 Signed Inspections | Verified |
+| Digital Device Passports | Working |
+| Cardano Plutus V3 Warranty Escrow (`contracts/cardano/`, `packages/cardano/`) | Verified on Local Emulator |
+| Public Cardano Preview/Preprod Integration | Integrated, Live UI Execution Unverified |
+| Midnight Privacy Verification (`contracts/midnight/`, `packages/privacy/`) | Source Integrated, Live Runtime Unverified |
+| Clean Installation and Startup | Previously Verified (Isolated Worktree) |
+| Full Interactive Browser Testing | Pending |
+| Demo Video | Pending (`[To be added before final submission]`) |
 
 ---
 
 ## Table of Contents
 
+- [Demo Video](#demo-video)
+- [Submission Status](#submission-status)
 - [1. Project Overview](#1-project-overview)
 - [2. Proposed Solution](#2-proposed-solution)
 - [3. Key Features](#3-key-features)
@@ -28,21 +48,23 @@ TrueCircuit is an electronics verification, digital device passport, collateral-
 - [7. Technology Stack](#7-technology-stack)
 - [8. Cardano Blockchain Integration](#8-cardano-blockchain-integration)
 - [9. Midnight Blockchain Integration](#9-midnight-blockchain-integration)
-- [10. Security and Privacy Controls](#10-security-and-privacy-controls)
-- [11. Viability and Sustainability](#11-viability-and-sustainability)
+- [10. Security, Privacy, and Demo-Grade Limitations](#10-security-privacy-and-demo-grade-limitations)
+- [11. Adoption Brief, Viability, and Sustainability](#11-adoption-brief-viability-and-sustainability)
 - [12. Repository Structure](#12-repository-structure)
 - [13. Installation Prerequisites](#13-installation-prerequisites)
 - [14. Quick Start — Recommended Judge Setup](#14-quick-start--recommended-judge-setup)
 - [15. Environment Configuration](#15-environment-configuration)
 - [16. Expected Application Status](#16-expected-application-status)
 - [17. Judge Testing Guide (Step-by-Step)](#17-judge-testing-guide-step-by-step)
-- [18. Automated Testing](#18-automated-testing)
-- [19. Optional Public Cardano Testnet Setup](#19-optional-public-cardano-testnet-setup)
-- [20. Optional Midnight Setup](#20-optional-midnight-setup)
-- [21. Troubleshooting](#21-troubleshooting)
-- [22. Current Limitations and Future Work](#22-current-limitations-and-future-work)
-- [23. Team Contributions](#23-team-contributions)
-- [24. Acknowledgements](#24-acknowledgements)
+- [18. Safe Reset Guide (Starting With Clean Data)](#18-safe-reset-guide-starting-with-clean-data)
+- [19. Automated Testing](#19-automated-testing)
+- [20. Optional Public Cardano Testnet Setup](#20-optional-public-cardano-testnet-setup)
+- [21. Optional Midnight Setup](#21-optional-midnight-setup)
+- [22. Troubleshooting](#22-troubleshooting)
+- [23. Current Limitations and Future Work](#23-current-limitations-and-future-work)
+- [24. Team Contributions (Team Vinmeen)](#24-team-contributions-team-vinmeen)
+- [25. License](#25-license)
+- [26. Acknowledgements](#26-acknowledgements)
 
 ---
 
@@ -203,7 +225,7 @@ All technologies and versions verified directly from repository manifests and co
 | Layer | Technologies & Verified Versions |
 | --- | --- |
 | **Frontend** | Next.js `16.5.1` (Turbopack, App Router, Cache Components), React `19.3.1`, React DOM `19.3.1`, Tailwind CSS `4.3.3` (`@tailwindcss/turbopack`), `lucide-react` `^1.90.0`, `qrcode` `1.5.4` |
-| **Backend API** | Fastify `^5.2.1`, Node.js `>=22.9` (tested on `v22.14.0`, supports `22.x` / `24.x`), `tsx` `^4.19.2` |
+| **Backend API** | Fastify `^5.2.1`, Node.js `>= 22.13` recommended (tested on `v22.14.0`, `node:sqlite`), `tsx` `^4.19.2` |
 | **Database** | Node built-in `node:sqlite` (`DatabaseSync`, persisted to local SQLite file via `EvidenceStore`) |
 | **Languages** | TypeScript (`^5.7.2` root, `^5` frontend), Aiken `v1.1.24` (`aiken-lang/stdlib v3.1.0`, Plutus V3), Midnight Compact (`pragma language_version 0.29`, compiler `0.37.0`), ESM JavaScript |
 | **Cryptography** | Ed25519 digital signatures (`node:crypto`), canonical SHA-256 JSON digests (`trustnexus.inspection.v1`, `trustnexus.claim-evidence.v1`, `trustnexus.midnight.battery.v1`), HMAC-SHA256 device identifier matching, 32-byte random salts, ZK proofs via Midnight Compact `persistentCommit` |
@@ -275,7 +297,7 @@ Member 4's Compact contract, `@trustnexus/privacy-demo` adapter, Next.js verifie
 
 ---
 
-## 10. Security and Privacy Controls
+## 10. Security, Privacy, and Demo-Grade Limitations
 
 ### On-Chain vs. Off-Chain Data Boundary
 
@@ -283,7 +305,7 @@ Member 4's Compact contract, `@trustnexus/privacy-demo` adapter, Next.js verifie
 | --- | --- | --- |
 | **Raw Device IMEI / Serial** | Normalized and hashed with server HMAC key (`DEVICE_IDENTIFIER_KEY_HEX`) | **Never published**; represented only by opaque `passportId` UUID |
 | **Inspection Findings & Notes** | Full signed inspection envelope in SQLite; free-text notes omitted from public history | Public passport projects structured condition/checks/limitations + `VERIFIED` status |
-| **Warranty Claim Fault Summary** | Private `faultSummary` stored server-side and exposed only to named adjudicator PKH (`403` otherwise) | Only `claimEvidenceCommitment` (SHA-256 hex digest) + `claimId` receipt stored on Cardano |
+| **Warranty Claim Fault Summary** | Private `faultSummary` stored in Next.js server memory (`claimMeta`) and checked against named adjudicator PKH | Only `claimEvidenceCommitment` (SHA-256 hex digest) + `claimId` receipt stored on Cardano |
 | **Midnight Battery Reading & Salt** | Private witness inputs stay strictly client/prover-side; rejected (`400`) if posted to verify endpoint | Sealed `reportCommitment` & boolean `eligibilityProven` flag |
 | **Role Tokens & Keys** | Server env (`EVIDENCE_ADMIN_TOKEN`, `EVIDENCE_INTEGRATION_TOKEN`, `BLOCKFROST_*`) & in-memory UI input | **Never stored in `NEXT_PUBLIC_*` variables or returned by `/api/*`** |
 
@@ -293,20 +315,44 @@ Member 4's Compact contract, `@trustnexus/privacy-demo` adapter, Next.js verifie
 - **Mode & Mainnet Isolation:** `NEXT_PUBLIC_CARDANO_NETWORK=mainnet` and `NEXT_PUBLIC_CARDANO_PROVIDER=mainnet` throw `ConfigurationError`. Mismatching `preview` provider with `preprod` network is rejected. HTTP/Real mode never falls back silently to mock fixtures.
 - **Honest Unavailable Handling:** When Midnight artifacts/services or Evidence backends are offline, UI cards clearly show unavailable states without fake transactions or proofs.
 
+### Confirmed Demo-Grade Security Limitations
+To keep judge evaluation transparent, note the exact boundaries of the current prototype:
+- **Client-Supplied PKHs Are Role Checks, Not Authenticated Ownership:** Routes such as `POST /api/cardano/claims/private`, `/api/cardano/warranties/fund`, `/api/cardano/claims/open`, and `/api/cardano/claims/decide` verify that a client-supplied `actorPkh` matches the warranty's `inspectorPkh`, `sellerPkh`, or `buyerPkh`. In this demo architecture, an HTTP caller supplying the adjudicator's 56-hex PKH is not cryptographically challenged to sign a session challenge proving key ownership (whereas on Cardano Preview/Preprod, on-chain UTxO spending/deciding still requires CIP-30 witness signatures verified by the Plutus V3 validator).
+- **Emulator Mode Role Selection & Clock Advancement:** Local emulator mode signs transactions automatically on the server using the three generated emulator role wallets (`seller`, `buyer`, `adjudicator`) and exposes `POST /api/cardano/emulator/advance` as a development-only time-advancement endpoint.
+- **Server-Side Admin Credentials:** Integrated `/api/cardano/claims/decide` workflows use server-configured `EVIDENCE_ADMIN_TOKEN` and `EVIDENCE_INTEGRATION_TOKEN` to automate Member 2 claim assignments and evidence exports in the local demo.
+
+> **Security Warning:** The recommended emulator setup is intended for local demonstration and testing only. Use synthetic data and do not expose it to the public internet. Production deployment requires additional authentication, authorization, credential management and infrastructure hardening.
+
 ---
 
-## 11. Viability and Sustainability
+## 11. Adoption Brief, Viability, and Sustainability
 
-### Real-World Adoption Path
-- **Anchor Adoption via Retailers & Labs:** Hardware shops and repair labs already inspect returned and traded electronics; TrueCircuit upgrades paper receipts into portable digital passports and backed check-warranties with zero custom blockchain wallet knowledge required during local verification.
-- **Marketplace & Re-Commerce Fit:** Classifieds and online marketplaces suffer most from buyer distrust on second-hand electronics; embedding a `/passport/<uuid>` badge reduces disputes and increases buyer confidence.
-- **Warranty Accountability:** Holding warranty collateral in smart-contract escrow removes subjective store refusal while protecting sellers against false claims via independent lab adjudication.
+### Who uses TrueCircuit?
+- **Everyday Electronics Buyers:** Verify pre-purchase inspection findings and check-warranty backing before paying.
+- **Second-Hand Device Consumers:** Carry verifiable condition history across P2P and marketplace resales instead of relying on screenshots or verbal assurances.
+- **Retailers and Resellers:** Back store warranties with transparent escrow collateral, differentiating reputable shops from unverified sellers.
+- **Independent Inspection and Repair Centers:** Issue Ed25519-signed technical diagnostics that buyers can independently verify without acting as escrow custodians.
+- **Refurbishment Businesses:** Anchor baseline device condition commitments before sale to reduce dishonest post-sale fault claims.
+- **Online Electronics Marketplaces:** Integrate verifiable device passports and backed warranty status directly into second-hand and refurbished listings.
 
-### Proposed Future Revenue & Sustainability Model *(Proposals Only — Not Implemented)*
-- **Proposed Inspection Verification Fees:** Small per-certification fee charged to partner inspection labs or sellers issuing certified commercial passports.
-- **Proposed Retailer Escrow Subscriptions:** Tiered SaaS plans for high-volume electronics shops managing multiple warranted SKUs, analytics, and automated collateral pools.
-- **Proposed Marketplace API Licensing:** Commercial REST/webhook integration tiers allowing classifieds platforms to auto-query device passport integrity before publishing listings.
-- **Long-Term Operations & Scalability:** Production rollout would require managed Blockfrost/Ogmios infrastructure, hosted Midnight proof servers, key-management KMS/HSM for inspector keys, and indexing optimization beyond local SQLite (`WAL` + PostgreSQL migration path).
+### Who could pay for TrueCircuit? *(Proposed Revenue Models — Not Implemented)*
+The following commercial models represent proposed sustainability mechanisms rather than currently implemented billing features:
+- **Retailer Subscriptions:** Tiered monthly plans for electronics shops managing active warranty escrows, dashboard analytics, and batch passport onboarding.
+- **Inspection Verification Service Fees:** Small per-certification fees paid by partner inspection labs or sellers issuing certified passports.
+- **Marketplace API Integration Fees:** Usage-based REST/webhook access for classifieds and e-commerce platforms querying device verification status.
+- **Warranty Management Services:** Managed escrow tooling and adjudication coordination services for refurbishers and regional warranty providers.
+
+### Why is blockchain necessary?
+- **Why Cardano:** A centralized database alone lets a seller or platform alter warranty terms, delay payouts, or reclaim promises arbitrarily. Cardano's **Aiken Plutus V3** contract enforces **fixed 25 tADA collateral locking**, **independent adjudicator-only claim settlement**, **open-claim locks blocking premature seller refunds**, and **transparent on-chain settlement receipts** (`PAID` / `REFUNDED`).
+- **Why Midnight (Intended Value):** Public ledgers should not leak sensitive customer diagnostics or shop-proprietary grading scores. Midnight's Compact circuit model is integrated to verify policy compliance (e.g., `80%–100%` battery threshold) without disclosing raw readings or salts—though **live Midnight execution remains unverified until deployed on a host running Docker, Compact `0.37.0`, and Midnight devnet services**.
+
+### Why could TrueCircuit still operate after one year?
+- **Incremental Adoption:** Starts immediately with existing local inspection labs and retailers using opaque passports + standard browser workflows, before adding automated marketplace integrations.
+- **Marketplace Embedding:** Connecting marketplaces spreads verification organically across buyer-seller transactions.
+- **Sustainable Proposed Revenue:** Per-verification, subscription, and API tiers scale alongside transaction volume rather than relying indefinitely on grants.
+- **Operational & Scaling Path:** Ongoing operation requires maintained inspector onboarding/key revocation governance, security hardening (authenticated sessions & KMS/HSM signing), PostgreSQL/hosted Cardano indexing (Blockfrost/Ogmios), and dedicated Midnight proof-server hosting as volume grows.
+
+*(No unverified adoption forecasts, partner commitments, or financial projections are claimed.)*
 
 ---
 
@@ -363,7 +409,7 @@ trustnexus-handoff/
 
 ### Mandatory Prerequisites (For Recommended Judge Setup: Evidence API + Local Cardano Emulator)
 - **Git:** `2.x`+ (verified on `2.47.1`)
-- **Node.js:** `>= 22.9` (`22.x` or `24.x`; verified on **`v22.14.0`**)
+- **Node.js:** **`>= 22.13`** recommended for `node:sqlite` + `@trustnexus/cardano` compatibility (actual tested version: **`v22.14.0`**; `packages/cardano` declares `>=22`, `node:sqlite` requires `>=22.5` and runs unflagged in `>=22.13`). Not every newer Node version above `v22.14.0` has been tested.
 - **npm:** `10.x`+ (verified on **`10.9.2`**)
 - **OS:** Windows 10/11 (PowerShell 5.1 / 7+), macOS, or Linux
 
@@ -371,21 +417,23 @@ trustnexus-handoff/
 
 ### Optional Prerequisites (Only for Optional Live Networks)
 - **Public Cardano Preview/Preprod Testnet:** CIP-30 browser wallet (e.g., Eternl/Lace set to Preview) funded with faucet tADA + optional Preview `BLOCKFROST_PREVIEW_PROJECT_ID`.
-- **Live Midnight Devnet Proofs:** Node.js `22.22+` / `24.x`, Docker & Docker Compose, and Compact compiler `0.37.0` (on Linux/macOS/WSL Ubuntu).
+- **Live Midnight Devnet Proofs:** Node.js `22.22+` / `24.x` (`22.x || 24.x` per `packages/privacy/package.json`), Docker & Docker Compose, and Compact compiler `0.37.0` (on Linux/macOS/WSL Ubuntu).
 
 ---
 
 ## 14. Quick Start — Recommended Judge Setup
 
-This runs the real **Member 2 HTTP Evidence API + SQLite** (`http://127.0.0.1:3002`), **Member 1 Plutus V3 Cardano Emulator**, **Member 3 Next.js Frontend** (`http://localhost:3000`), and **Member 4 Midnight verifier unavailable check**—no external credentials required.
+This runs the real **Member 2 HTTP Evidence API + SQLite** (`http://127.0.0.1:3002`), **Member 1 Plutus V3 Cardano Emulator**, **Member 3 Next.js Frontend** bound to loopback (`http://127.0.0.1:3000`), and **Member 4 Midnight verifier unavailable check**—no external credentials required.
+
+> **Important Working-Directory Note:** Do not assume every new terminal starts inside the repository parent directory. Always navigate explicitly into your actual cloned `TrustNexus` folder (replace the example path `C:\path\to\TrustNexus` or `/path/to/TrustNexus` below with your own cloned directory).
 
 ### Step 1: Clone & Install Core Dependencies
 
 #### Windows PowerShell
 *(Use `npm.cmd` in Windows PowerShell if execution policy blocks `npm.ps1`.)*
 ```powershell
-git clone https://github.com/CoinCeylon/TrustNexus.git
-Set-Location TrustNexus
+git clone https://github.com/CoinCeylon/TrustNexus.git "C:\path\to\TrustNexus"
+Set-Location "C:\path\to\TrustNexus"
 
 npm.cmd ci
 npm.cmd --prefix packages/cardano ci
@@ -394,22 +442,23 @@ npm.cmd --prefix apps/web ci
 
 #### macOS / Linux (`bash` / `zsh`)
 ```bash
-git clone https://github.com/CoinCeylon/TrustNexus.git
-cd TrustNexus
+git clone https://github.com/CoinCeylon/TrustNexus.git "/path/to/TrustNexus"
+cd "/path/to/TrustNexus"
 
 npm ci
 npm --prefix packages/cardano ci
 npm --prefix apps/web ci
 ```
 
-*(Note: `npm --prefix packages/privacy ci` is **not** required for the core judge walkthrough and should only be run when setting up optional live Midnight devnet Docker containers.)*
+*(Note: `npm --prefix packages/privacy ci` is **optional** and **not** required for the core judge emulator walkthrough; run it only if setting up live Midnight devnet Docker containers.)*
 
 ### Step 2: Create Frontend Environment File (`apps/web/.env.local`)
 
-Copy-paste the commands below to create `apps/web/.env.local` using safe local demo tokens matching the backend startup tokens in Step 3.
+Run from your cloned repository root (`TrustNexus`) to create `apps/web/.env.local` with **synthetic local demonstration tokens** matching Step 3. **Never reuse these demo tokens in production or expose `EVIDENCE_*` credentials in `NEXT_PUBLIC_*`.**
 
 #### Windows PowerShell
 ```powershell
+Set-Location "C:\path\to\TrustNexus"
 @'
 NEXT_PUBLIC_EVIDENCE_MODE=http
 NEXT_PUBLIC_ADAPTER_MODE=real
@@ -426,6 +475,7 @@ MIDNIGHT_TRUSTED_REPORTS_JSON=[]
 
 #### macOS / Linux
 ```bash
+cd "/path/to/TrustNexus"
 cat <<'EOF' > apps/web/.env.local
 NEXT_PUBLIC_EVIDENCE_MODE=http
 NEXT_PUBLIC_ADAPTER_MODE=real
@@ -444,7 +494,7 @@ EOF
 
 #### Windows PowerShell
 ```powershell
-Set-Location TrustNexus
+Set-Location "C:\path\to\TrustNexus"
 $env:DEVICE_IDENTIFIER_KEY_HEX  = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 $env:EVIDENCE_ADMIN_TOKEN       = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 $env:EVIDENCE_RETAILER_TOKEN    = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -457,6 +507,7 @@ npm.cmd start
 
 #### macOS / Linux
 ```bash
+cd "/path/to/TrustNexus"
 export DEVICE_IDENTIFIER_KEY_HEX="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 export EVIDENCE_ADMIN_TOKEN="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 export EVIDENCE_RETAILER_TOKEN="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -469,30 +520,32 @@ npm start
 
 Wait until Terminal 1 prints: `Evidence API ready on http://127.0.0.1:3002`.
 
-### Step 4: Start Terminal 2 — Member 3 Next.js Frontend (`http://localhost:3000`)
+### Step 4: Start Terminal 2 — Member 3 Next.js Frontend (`http://127.0.0.1:3000`)
+
+Bind Next.js explicitly to loopback (`-H 127.0.0.1`) so demo endpoints remain local-only alongside the `127.0.0.1:3002` backend:
 
 #### Windows PowerShell
 ```powershell
-Set-Location TrustNexus\apps\web
-npm.cmd run dev
+Set-Location "C:\path\to\TrustNexus\apps\web"
+npm.cmd run dev -- -H 127.0.0.1
 ```
 
 #### macOS / Linux
 ```bash
-cd TrustNexus/apps/web
-npm run dev
+cd "/path/to/TrustNexus/apps/web"
+npm run dev -- -H 127.0.0.1
 ```
 
 ### Step 5: Open & Check System Health
 
-1. Open **[http://localhost:3000](http://localhost:3000)** in your browser.
+1. Open **[http://127.0.0.1:3000](http://127.0.0.1:3000)** (or `http://localhost:3000`) in your browser.
 2. In the **System Connection Status** panel, click **Check Health**.
 
 ---
 
 ## 15. Environment Configuration
 
-> **Security Warning:** All `NEXT_PUBLIC_*` variables are bundled into browser JavaScript. **Never** place `DEVICE_IDENTIFIER_KEY_HEX`, `EVIDENCE_ADMIN_TOKEN`, `EVIDENCE_RETAILER_TOKEN`, `EVIDENCE_INTEGRATION_TOKEN`, Blockfrost keys, or wallet seeds into `NEXT_PUBLIC_*`. Both `apps/web/.env.local` and `data/*.sqlite*` are excluded by `.gitignore` and must never be committed.
+> **Security Warning:** All `NEXT_PUBLIC_*` variables are bundled into browser JavaScript. **Never** place `DEVICE_IDENTIFIER_KEY_HEX`, `EVIDENCE_ADMIN_TOKEN`, `EVIDENCE_RETAILER_TOKEN`, `EVIDENCE_INTEGRATION_TOKEN`, Blockfrost keys, or wallet seeds into `NEXT_PUBLIC_*`. All example keys/tokens (`0123...`, `aaaa...`, `bbbb...`, `cccc...`) are **synthetic local demonstration values**—never reuse them in production. Both `apps/web/.env.local` and `data/*.sqlite*` are excluded by `.gitignore` and must never be committed.
 
 ### Backend Variables (Member 2 — `src/server.ts`)
 
@@ -611,7 +664,7 @@ Use the synthetic values below (matching Section 14 tokens) to walk through ever
 3. Advance the Lucid Emulator clock past `23:59:59 UTC` of your chosen date without waiting real time:
    - You can click **Advance Emulator Time (+200 slots)** on `/warranty/<warrantyId>` for small adjustments (`200` seconds per click), or run this quick one-liner to jump past the same-day UTC boundary immediately (and refresh `/warranty/<warrantyId>`):
      ```powershell
-     Invoke-RestMethod -Method Post -Uri "http://localhost:3000/api/cardano/emulator/advance" -ContentType "application/json" -Body '{"slots": 90000}'
+     Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:3000/api/cardano/emulator/advance" -ContentType "application/json" -Body '{"slots": 90000}'
      ```
 4. Confirm **Refund Expired Warranty** becomes enabled (only possible when `ACTIVE` and past `expiryMs`), click **Refund Expired Warranty** -> **Confirm Refund**.
 5. **Expected:** Contract burns the state token, returns **25 test ADA** to the Seller PKH, and sets warranty state to **`REFUNDED`**. *(Note: When `CLAIM_OPEN`, seller refund remains blocked even after expiry.)*
@@ -624,7 +677,20 @@ Use the synthetic values below (matching Section 14 tokens) to walk through ever
 
 ---
 
-## 18. Automated Testing
+## 18. Safe Reset Guide (Starting With Clean Data)
+
+Follow these steps to reset the local demo safely without corrupting SQLite state:
+
+1. **Stop both servers** (`Ctrl+C` in Terminal 1 backend and Terminal 2 frontend). Restarting the Next.js server automatically resets the **in-memory Cardano Lucid Emulator** state (active/settled emulator warranties clear cleanly).
+2. **Back up the current SQLite database** if you want to keep existing passports or signed inspections (copy `data\evidence.sqlite`—plus `data\evidence.sqlite-wal` and `data\evidence.sqlite-shm` if present—to a backup folder).
+3. **Prefer pointing `EVIDENCE_DB_PATH` to a new empty path** (e.g., `$env:EVIDENCE_DB_PATH = "data\evidence-fresh.sqlite"`) for a clean run without destroying earlier records.
+4. **If deleting an existing demo database intentionally:** Removing `data\evidence.sqlite` **permanently destroys all stored device passports, enrolled inspector keys, and inspection history**. Always remove matching SQLite sidecar files (`evidence.sqlite-wal` and `evidence.sqlite-shm`) alongside the main `.sqlite` file so stale journal frames are not left behind.
+5. **Restart Terminal 1 (backend)** and **Terminal 2 (frontend)**.
+6. **Register fresh synthetic devices** on `/inspector` (and re-enroll an inspector, since process-local demo signing keys reset with the backend).
+
+---
+
+## 19. Automated Testing
 
 ### Commands
 
@@ -636,24 +702,21 @@ Use the synthetic values below (matching Section 14 tokens) to walk through ever
 | **Frontend TypeScript Check** | `npx.cmd tsc -p apps/web/tsconfig.json --noEmit` | Strict TypeScript check on `apps/web` |
 | **Frontend Lint** | `npm.cmd --prefix apps/web run lint` | ESLint (`eslint-config-next`) |
 | **Frontend Integration Suite** | `npm.cmd --prefix apps/web test` | Phase 2–4B.1, Midnight privacy & M1+M2+M3 Cardano Emulator end-to-end checkpoints |
-| **Frontend Production Build** | `npm.cmd --prefix apps/web run build` | Next.js `16.5.1` Turbopack production build |
+| **Frontend Production Build** | `npm.cmd --prefix apps/web run build` | Next.js `16.5.1` Turbopack production build (requires internet for `next/font/google`) |
 
 ### Recorded Verification Status
-- **Latest Pre-Push & Current-Branch Essential Checks (executed after final `src/server.ts`, `ssr-loader.ts`, and docs edits):**
-  - `npm.cmd run check`: **Passed** (`0` errors)
-  - `npx.cmd tsc -p apps/web/tsconfig.json --noEmit`: **Passed** (`0` errors)
-  - `npm.cmd --prefix apps/web run lint`: **Passed** (`0` errors, `0` warnings)
-  - `npm.cmd --prefix apps/web run build` (with `.env.local` in emulator mode): **Passed** (Next.js `16.5.1` production build succeeded cleanly)
-  - Isolated Git worktree clean install & startup check: `npm ci` at root, `packages/cardano`, and `apps/web`, backend startup on `127.0.0.1:3202`, and `next dev` startup on `127.0.0.1:3200` with `/api/evidence/health` confirmed passing.
-- **Previously Recorded Full Suite Execution (run prior to final `src/server.ts` default-port, `ssr-loader.ts`, and documentation edits):**
+- **Latest Pre-Push & Isolated Verification Checks (historical / prior to README-only edits):**
+  - `npm.cmd run check`, `npx.cmd tsc -p apps/web/tsconfig.json --noEmit`, `npm.cmd --prefix apps/web run lint`, and `npm.cmd --prefix apps/web run build` (with `.env.local` in emulator mode and internet access for Google Fonts): **Previously Passed**.
+  - Isolated Git worktree clean install & startup check: `npm ci` at root (`54` packages), `packages/cardano` (`33` packages), and `apps/web` (`383` packages); backend `127.0.0.1:3202` and frontend `next dev` `127.0.0.1:3200` started cleanly, Cardano emulator initialized, and primary routes returned HTTP `200`.
+- **Previously Recorded Full Suite Execution (executed before final `src/server.ts`, `ssr-loader.ts`, and documentation updates):**
   - Backend + root security (`npm.cmd test`): **16 / 16 passed**
   - Web security suites (`test:security:web`): **2 / 2 passed**
   - Cardano emulator suite (`packages/cardano`): **4 / 4 passed**
-  - Frontend integration suite (`apps/web test`): **60 / 60 checkpoints passed** (**82 / 82** total automated tests passed at that checkpoint alongside a passing Fastify + Next.js + Cardano Emulator HTTP smoke test).
+  - Frontend integration suite (`apps/web test`): **60 / 60 checkpoints passed** (**82 / 82** total automated tests passed at that checkpoint). Full interactive browser testing remains pending.
 
 ---
 
-## 19. Optional Public Cardano Testnet Setup
+## 20. Optional Public Cardano Testnet Setup
 
 > **Optional & Unverified via Integrated Frontend:** TrueCircuit's local judge setup uses the Cardano Emulator (`NEXT_PUBLIC_CARDANO_PROVIDER=emulator`). Live Preview/Preprod testnet confirmation through the integrated Next.js UI has **not** yet been executed end-to-end and requires external API credentials, a funded CIP-30 wallet, and faucet test ADA (`tADA`). **Never use Cardano mainnet or real ADA.**
 
@@ -673,7 +736,7 @@ To point the integrated frontend at **Cardano Preview** (instead of `emulator`):
 
 ---
 
-## 20. Optional Midnight Setup
+## 21. Optional Midnight Setup
 
 Live Midnight zero-knowledge proof generation and verification require a compatible host (**Node.js `22.22+` or `24.x`**, **Docker + Docker Compose**, and **Compact compiler `0.37.0`**—on Windows, see Midnight's Ubuntu WSL Compact installation instructions). These were unavailable on the Windows development machine.
 
@@ -707,51 +770,58 @@ Restart `apps/web` after updating `.env.local`, then verify the proof reference 
 
 ---
 
-## 21. Troubleshooting
+## 22. Troubleshooting
 
 | Issue | Likely Cause & Resolution |
 | --- | --- |
-| **Port `3000` already occupied** | An earlier frontend process or another tool is bound to `3000`. Stop that process or run `npm.cmd run dev -- -p 3001` in `apps/web` (note `src/server.ts` defaults to `3002`, avoiding `3000` collisions). |
+| **Port `3000` already occupied** | An earlier frontend process or another tool is bound to `3000`. Stop that process or run `npm.cmd run dev -- -H 127.0.0.1 -p 3001` in `apps/web` (note `src/server.ts` defaults to `3002`, avoiding `3000` collisions). |
 | **Evidence API unavailable / Connection refused on `3002`** | Member 2 backend is not running or `EVIDENCE_API_UPSTREAM` does not match `HOST:PORT`. Ensure Terminal 1 printed `Evidence API ready on http://127.0.0.1:3002` with matching tokens. |
 | **`ExperimentalWarning: SQLite is an experimental feature`** | Normal informational warning from Node `v22.14` (`node:sqlite`); the SQLite database still operates normally. |
 | **Missing `DEVICE_IDENTIFIER_KEY_HEX` or `401 Unauthorized`** | Ensure all tokens (`EVIDENCE_ADMIN_TOKEN`, `EVIDENCE_RETAILER_TOKEN`, `EVIDENCE_INTEGRATION_TOKEN`) are 64-hex strings and that `apps/web/.env.local` has identical `ADMIN` and `INTEGRATION` tokens to Terminal 1. |
-| **Frontend stuck in mock mode** | `apps/web/.env.local` is missing or Next.js was not restarted after editing `.env.local`. Confirm `NEXT_PUBLIC_EVIDENCE_MODE=http`, `NEXT_PUBLIC_ADAPTER_MODE=real`, `NEXT_PUBLIC_CARDANO_PROVIDER=emulator`, then restart `npm.cmd run dev`. |
+| **Frontend stuck in mock mode** | `apps/web/.env.local` is missing or Next.js was not restarted after editing `.env.local`. Confirm `NEXT_PUBLIC_EVIDENCE_MODE=http`, `NEXT_PUBLIC_ADAPTER_MODE=real`, `NEXT_PUBLIC_CARDANO_PROVIDER=emulator`, then restart `npm.cmd run dev -- -H 127.0.0.1`. |
 | **Cardano emulator not connected** | `NEXT_PUBLIC_CARDANO_PROVIDER` was left as `none` or omitted. Set `NEXT_PUBLIC_CARDANO_PROVIDER=emulator` and `NEXT_PUBLIC_ADAPTER_MODE=real`, then restart frontend. |
 | **ConfigurationError / Network mismatch** | `NEXT_PUBLIC_CARDANO_NETWORK` is set to `mainnet` (forbidden) or differs from `NEXT_PUBLIC_CARDANO_PROVIDER` (e.g., `preview` vs `preprod`). Set both to `preview` (or `emulator` + `preview`). |
 | **Missing package / module errors** | `npm ci` was run only at repo root. Also run `npm.cmd --prefix packages/cardano ci` and `npm.cmd --prefix apps/web ci`. |
+| **Next.js production build fails offline (`Geist` / Google Fonts)** | `apps/web/src/app/layout.tsx` loads `Geist` and `Geist_Mono` via `next/font/google`, so `npm --prefix apps/web run build` **requires internet access** to download Google Fonts (offline production builds were not verified). For local judge testing, use `npm run dev` or build with active internet access. |
 | **Midnight shows `Unavailable` (`503`)** | Expected on hosts without Docker, Compact `0.37.0`, compiled `packages/privacy/dist/battery`, and `MIDNIGHT_TRUSTED_REPORTS_JSON`. Core Evidence + Cardano features still work. |
 | **Device passport directory empty on `/passport` or `/retailer`** | Member 2's backend supports direct `GET /v1/devices/:passportId` lookup by UUID; HTTP mode intentionally avoids guessing IDs. Register devices via `/inspector`, save the `passportId` UUID, or look up directly by UUID. |
-| **Changes to `.env.local` have no effect** | Stop and restart Next.js (`Ctrl+C` -> `npm.cmd run dev`) whenever `.env.local` changes. |
+| **Changes to `.env.local` have no effect** | Stop and restart Next.js (`Ctrl+C` -> `npm.cmd run dev -- -H 127.0.0.1`) whenever `.env.local` changes. |
 
 ---
 
-## 22. Current Limitations and Future Work
+## 23. Current Limitations and Future Work
 
 1. **Public Cardano Testnet Unverified Through Integrated UI:** All integrated frontend + Evidence API + smart-contract testing ran on the in-process Plutus V3 **Cardano Emulator**. End-to-end execution via `/api/cardano/*` with a funded Preview CIP-30 wallet and Blockfrost API key remains unverified.
 2. **Midnight Live Verification Unavailable on Windows Host:** Requires Docker, Compact `0.37.0`, compiled artifacts, and running local Midnight devnet services (`503` honest fallback active).
 3. **Emulator State In-Memory Lifecycle & Expiry Granularity:** While Member 2 device registrations, inspector keys, and signed reports persist across restarts in SQLite (`data/evidence.sqlite`), **Lucid Emulator UTxOs/wallets live in Next.js server memory** and reset if the Next.js server restarts. Also note `RetailerDeskView` validates warranty expiry by calendar date (`YYYY-MM-DD`, resolving to `23:59:59 UTC`), whereas the UI **Advance Emulator Time (+200 slots)** button steps 200s per click; Test I includes the `/api/cardano/emulator/advance` call (`{ "slots": 90000 }`) to jump a full day cleanly in emulator demonstrations.
-4. **Device Directory Listing in HTTP Mode:** Member 2's `src/server.ts` prioritizes privacy-preserving lookup by exact `passportId` UUID (`GET /v1/devices/:passportId`) rather than listing every registered serial globally.
-5. **Interactive Manual Testing & Demo Video:** Automated TypeScript, lint, Next build, and server-side HTTP smoke tests have passed; full interactive judge walkthrough testing and recording/linking the Demo Video remain before final competition submission.
-6. **Production Hardening (Future Work):** Multi-tenant authentication, hardware-backed inspector KMS/HSM keys, hosted PostgreSQL + Ogmios/Blockfrost indexers, and hosted Midnight prover clusters.
+4. **Demo-Grade Identity & Role Checks:** As detailed in Section 10, client-supplied PKHs in emulator/demo flows act as role identifiers rather than cryptographically verified user sessions; production rollout requires proper user authentication, KMS/HSM signing, and authenticated API authorization.
+5. **Device Directory Listing in HTTP Mode:** Member 2's `src/server.ts` prioritizes privacy-preserving lookup by exact `passportId` UUID (`GET /v1/devices/:passportId`) rather than listing every registered serial globally.
+6. **Interactive Manual Testing & Demo Video:** Automated TypeScript, lint, Next build, and isolated startup checks have passed previously; full interactive judge walkthrough testing and recording/linking the Demo Video remain before final competition submission.
 
 ---
 
-## 23. Team Contributions
+## 24. Team Contributions (Team Vinmeen)
 
-Verified from repository commit history and pull requests (UniHack 2026 — **TrustNexus**):
+TrueCircuit was developed collaboratively by **Team Vinmeen** (**University of Peradeniya**). The following summarizes the team's implementation responsibilities and verified project contributions. GitHub commit history may not individually reflect every member's work.
 
-| Contributor (GitHub Handle) | Module Scope & Delivered Contributions |
-| --- | --- |
-| **Member 1** (`@Jeyanth` / `@Jeyanth3`) | **Cardano Smart Contract & Warranty Escrow:** Authored `contracts/cardano/validators/warranty.ak` (Aiken Plutus V3), compiled `plutus.json`, built `@trustnexus/cardano` (`packages/cardano/`), settlement recovery, emulator tests, and Preview demo CLI. |
-| **Member 2** (`@RashadShamil`) | **Evidence API, Identity & Signed Inspections:** Built Fastify HTTP server (`src/server.ts`), SQLite `EvidenceStore` (`src/evidence.ts`), HMAC-SHA256 private identifier matching, Ed25519 inspection/claim digests (`services/evidence/`), fixtures, and backend test suites. |
-| **Member 3** (`@Sathurjika16`) | **Frontend, UX & Full-Stack Integration:** Built `apps/web/` Next.js 16 interface, Buyer Passport, Inspector Desk, Retailer Desk, Claims Desk, Wallet CIP-30 context, restricted `/api/evidence/*` proxy, server-side Cardano & Midnight integration, and branch integration into `main`. |
-| **Member 4** (`@daniel`) | **Midnight Privacy & Security:** Authored `contracts/midnight/battery.compact`, `@trustnexus/privacy-demo` adapter (`packages/privacy/`), Docker Compose devnet config, and `tests/security/` suites (`evidence.test.ts`, `midnight-privacy.test.mjs`, `mode-isolation.test.mjs`). |
-
-*(Repository documentation contains GitHub handles/author IDs only; full personal names can be added manually if desired before final submission.)*
+| Member | Primary Responsibility | Verified Implementation & Assigned Responsibilities | Attribution / Status |
+| --- | --- | --- | --- |
+| **Member 1** | Cardano Smart Contract & Warranty Escrow | Aiken smart contract (`contracts/cardano/validators/warranty.ak`), Plutus V3 escrow (`plutus.json`), `@trustnexus/cardano` adapter (`packages/cardano/`), funding/claims/settlement logic, emulator & standalone network testing | GitHub: `@Jeyanth` / `@Jeyanth3` (Implemented & Emulator-Verified) |
+| **Member 2** | Evidence API, Device Identity & Signed Inspections | Fastify backend API (`src/server.ts`), SQLite persistence (`src/evidence.ts`), device passport registration, HMAC private identifier protection, Ed25519 inspection verification, claim evidence & commitment handling (`services/evidence/`), backend tests | GitHub: `@RashadShamil` (Implemented & Verified) |
+| **Member 3** | Frontend, UX & Full-Stack Integration | Next.js 16 & React frontend (`apps/web/`), Buyer Passport, Inspector Desk, Retailer Desk, Warranty & Claims interfaces, Evidence API proxy, Cardano emulator & wallet UI integration, Midnight UI verification integration, all-member integration & judge documentation | GitHub: `@Sathurjika16` (Implemented & Integrated) |
+| **Member 4** | Midnight Privacy & Security | Midnight Compact contract (`contracts/midnight/battery.compact`), 80%–100% battery eligibility policy, Midnight proof verification adapter (`packages/privacy/`), Docker Compose devnet config, privacy & security suites (`tests/security/`), integration support for Midnight verification | Attributed per team handoff & repository records (Git commit history includes `@daniel` alongside integration support commits; Implemented, Live Runtime Unverified on Host) |
+| **Member 5** | Project Coordination, Quality Assurance & Submission Management | **Assigned final submission responsibilities (pending team confirmation):** project planning & coordination, team communication & task tracking, requirements & submission checklist review, integration coordination, application testing & QA, adoption/sustainability brief review, demo preparation & presentation coordination, final submission management *(plus previously planned `LICENSE` / monorepo shared package tasks noted in handoff docs)* | Name / GitHub handle not recorded in repository; **Assigned / Pending Team Confirmation** (not claimed as completed achievements) |
 
 ---
 
-## 24. Acknowledgements
+## 25. License
+
+A root repository `LICENSE` file has **not yet been added** pending formal Team Vinmeen authorization for releasing all members' combined contributions under a unified repository license. Existing sub-components carry individual notices where authored (`contracts/cardano/aiken.toml` specifies `license = "Apache-2.0"`, and `packages/privacy/compose.yml` carries Apache-2.0 origin attribution). Do not treat the entire repository as Apache 2.0 licensed until a root `LICENSE` file is added with team confirmation.
+
+---
+
+## 26. Acknowledgements
 
 - **UniHack 2026** & **CoinCeylon** for organizing the hackathon and defining the Cardano + Midnight challenge track.
+- **University of Peradeniya** for supporting Team Vinmeen.
 - Open-source tooling and ecosystems used in this build: **Cardano**, **Aiken** (`aiken-lang/stdlib`), **Lucid Evolution**, **Midnight Network** (`Compact` & `midnight-js`), **Next.js**, **React**, **Fastify**, and **Node.js**.
