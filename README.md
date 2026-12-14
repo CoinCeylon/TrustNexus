@@ -525,7 +525,7 @@ TrueCircuit was developed collaboratively by **Team Vinmeen** (**University of P
 
 ## License
 
-Apache 2.0 licensing is required for the competition. The root LICENSE file is pending team authorization and must be added before submission.
+TrueCircuit is licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) for details.
 
 ## Acknowledgements
 
