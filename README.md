@@ -12,9 +12,11 @@ TrueCircuit (repository name: **TrustNexus**) combines independent electronics i
 
 ## Demo Video
 
-**Demo video:** [To be added before final submission]
+**Application demonstration:** Working and verified through team testing.
 
-*(An unlisted YouTube link demonstrating the full workflow will be linked here prior to final submission. The submission is incomplete until a working demo video link is provided.)*
+**Demo video:** Video link coming shortly.
+
+<!-- Replace the line above with the final unlisted YouTube URL (e.g., **Watch Demo Video:** [https://youtu.be/...](https://youtu.be/...)). -->
 
 ---
 
@@ -22,16 +24,17 @@ TrueCircuit (repository name: **TrustNexus**) combines independent electronics i
 
 | Component | Verification Status |
 | --- | --- |
-| Next.js Frontend (`apps/web`) | Working |
-| Fastify Evidence API and SQLite (`src/`, `services/evidence/`) | Working |
+| Next.js Frontend (`apps/web`) | Working & Verified |
+| Fastify Evidence API and SQLite (`src/`, `services/evidence/`) | Working & Verified |
 | Ed25519 Signed Inspections | Verified |
-| Digital Device Passports | Working |
+| Digital Device Passports | Working & Verified |
 | Cardano Plutus V3 Warranty Escrow (`contracts/cardano/`, `packages/cardano/`) | Verified on Local Emulator |
-| Public Cardano Preview/Preprod Integration | Integrated, Live UI Execution Unverified |
-| Midnight Privacy Verification (`contracts/midnight/`, `packages/privacy/`) | Source Integrated, Live Runtime Unverified |
-| Clean Installation and Startup | Previously Verified (Isolated Worktree) |
-| Full Interactive Browser Testing | Pending |
-| Demo Video | Pending (`[To be added before final submission]`) |
+| Public Cardano Preview/Preprod Integration | Integrated — Live UI Execution Unverified |
+| Midnight Privacy Verification (`contracts/midnight/`, `packages/privacy/`) | Source Integrated — Live Runtime Unverified |
+| Clean Installation and Startup | Verified — Isolated Worktree |
+| Full Interactive Browser Testing | Verified — Manual End-to-End Testing by Team |
+| Application Demo | Working & Verified |
+| Demo Video | Video Link Coming Shortly |
 
 ---
 
@@ -359,7 +362,7 @@ The following commercial models represent proposed sustainability mechanisms rat
 ## 12. Repository Structure
 
 ```text
-trustnexus-handoff/
+TrustNexus/
 ├── apps/
 │   └── web/                          # Member 3 & Integrated Next.js 16 Frontend + API Routes
 │       ├── .env.example              # Safe environment variable template
@@ -378,7 +381,7 @@ trustnexus-handoff/
 │       │   │   ├── privacy/          # Server/client Midnight verifier integration
 │       │   │   └── config.ts         # Mode, network & safety validation
 │       │   └── types/                # Frontend DTO types
-│       └── tests/                    # Automated Phase 4A, 4B.1, Midnight & Cardano integration checkpoints
+│       └── tests/                    # Automated Frontend Integration Suite, Midnight & Cardano checkpoints
 ├── contracts/
 │   ├── cardano/                      # Member 1 Aiken Plutus V3 warranty escrow (warranty.ak, plutus.json)
 │   └── midnight/                     # Member 4 Compact battery circuit (battery.compact)
@@ -538,7 +541,7 @@ npm run dev -- -H 127.0.0.1
 
 ### Step 5: Open & Check System Health
 
-1. Open **[http://127.0.0.1:3000](http://127.0.0.1:3000)** (or `http://localhost:3000`) in your browser.
+1. Open **[http://127.0.0.1:3000](http://127.0.0.1:3000)** in your browser.
 2. In the **System Connection Status** panel, click **Check Health**.
 
 ---
@@ -584,7 +587,7 @@ node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('h
 
 ## 16. Expected Application Status
 
-After completing Section 14 and clicking **Check Health** on **[http://localhost:3000](http://localhost:3000)**:
+After completing Section 14 and clicking **Check Health** on **[http://127.0.0.1:3000](http://127.0.0.1:3000)**:
 
 | Panel Service Card | Expected Status | Explanation |
 | --- | --- | --- |
@@ -600,7 +603,7 @@ After completing Section 14 and clicking **Check Health** on **[http://localhost
 Use the synthetic values below (matching Section 14 tokens) to walk through every workflow from start to settlement. Keep the **Passport UUID** printed in **Test B** handy—or open two devices to run both Payout (**Test H**) and Refund (**Test I**).
 
 ### Test A — System Health (`/`)
-1. Open **[http://localhost:3000](http://localhost:3000)**.
+1. Open **[http://127.0.0.1:3000](http://127.0.0.1:3000)**.
 2. Click **Check Health** inside **System Connection Status**.
 3. **Expected:** **Evidence Service** shows healthy, **Cardano Warranty Service** shows `Emulator Active`, and **Midnight Privacy Verifier** reports `Unavailable`.
 
@@ -628,7 +631,7 @@ Use the synthetic values below (matching Section 14 tokens) to walk through ever
 3. **Expected:** Banner displays **Simulated Inspection Credential Issued**. Click **Verify Signed Credential** to confirm **`VERIFIED`**, then click **Open Buyer Passport** (navigates to `/passport/<passportId>`).
 
 ### Test D — Public Passport & Privacy Check (`/passport/<passportId>`)
-1. On `/passport/<passportId>` (or look up the copied UUID at **[http://localhost:3000/passport](http://localhost:3000/passport)**):
+1. On `/passport/<passportId>` (or look up the copied UUID at **[http://127.0.0.1:3000/passport](http://127.0.0.1:3000/passport)**):
 2. Confirm the public inspection history shows structured findings (`GOOD`, checks, limitations) and click **Re-verify Evidence Integrity** (`VERIFIED`).
 3. **Privacy verification:** Confirm that neither the raw serial (`TC-JUDGE-DEMO-001`) nor your free-text inspection notes appear anywhere in the public passport view. Compliance explicitly shows `NOT_VERIFIED`.
 
@@ -701,18 +704,21 @@ Follow these steps to reset the local demo safely without corrupting SQLite stat
 | **Cardano Package Tests** | `npm.cmd --prefix packages/cardano test` | Member 1 Plutus V3 Aiken emulator + settlement history tests |
 | **Frontend TypeScript Check** | `npx.cmd tsc -p apps/web/tsconfig.json --noEmit` | Strict TypeScript check on `apps/web` |
 | **Frontend Lint** | `npm.cmd --prefix apps/web run lint` | ESLint (`eslint-config-next`) |
-| **Frontend Integration Suite** | `npm.cmd --prefix apps/web test` | Phase 2–4B.1, Midnight privacy & M1+M2+M3 Cardano Emulator end-to-end checkpoints |
+| **Frontend Integration Suite** | `npm.cmd --prefix apps/web test` | Frontend Integration Suite, Midnight privacy & M1+M2+M3 Cardano Emulator end-to-end checkpoints |
 | **Frontend Production Build** | `npm.cmd --prefix apps/web run build` | Next.js `16.5.1` Turbopack production build (requires internet for `next/font/google`) |
 
 ### Recorded Verification Status
-- **Latest Pre-Push & Isolated Verification Checks (historical / prior to README-only edits):**
-  - `npm.cmd run check`, `npx.cmd tsc -p apps/web/tsconfig.json --noEmit`, `npm.cmd --prefix apps/web run lint`, and `npm.cmd --prefix apps/web run build` (with `.env.local` in emulator mode and internet access for Google Fonts): **Previously Passed**.
+The core application workflows have been verified through automated testing, isolated installation and startup checks, and team-conducted manual end-to-end browser testing using the local Cardano emulator.
+
+- **Latest Isolated Installation, Build & Verification Checks (prior to documentation updates):**
+  - `npm.cmd run check`, `npx.cmd tsc -p apps/web/tsconfig.json --noEmit`, `npm.cmd --prefix apps/web run lint`, and `npm.cmd --prefix apps/web run build` (with `.env.local` in emulator mode and internet access for Google Fonts): **Passed**.
   - Isolated Git worktree clean install & startup check: `npm ci` at root (`54` packages), `packages/cardano` (`33` packages), and `apps/web` (`383` packages); backend `127.0.0.1:3202` and frontend `next dev` `127.0.0.1:3200` started cleanly, Cardano emulator initialized, and primary routes returned HTTP `200`.
 - **Previously Recorded Full Suite Execution (executed before final `src/server.ts`, `ssr-loader.ts`, and documentation updates):**
   - Backend + root security (`npm.cmd test`): **16 / 16 passed**
   - Web security suites (`test:security:web`): **2 / 2 passed**
   - Cardano emulator suite (`packages/cardano`): **4 / 4 passed**
-  - Frontend integration suite (`apps/web test`): **60 / 60 checkpoints passed** (**82 / 82** total automated tests passed at that checkpoint). Full interactive browser testing remains pending.
+  - Frontend Integration Suite (`apps/web test`): **60 / 60 checkpoints passed** (**82 / 82** total automated tests passed at that checkpoint).
+- **Manual End-to-End Application Testing:** Confirmed working by team interactive browser testing on local `127.0.0.1:3000` + `127.0.0.1:3002` using the local Cardano emulator. *(Live public Cardano Preview/Preprod UI execution and live Midnight proof verification remain unverified.)*
 
 ---
 
@@ -796,7 +802,7 @@ Restart `apps/web` after updating `.env.local`, then verify the proof reference 
 3. **Emulator State In-Memory Lifecycle & Expiry Granularity:** While Member 2 device registrations, inspector keys, and signed reports persist across restarts in SQLite (`data/evidence.sqlite`), **Lucid Emulator UTxOs/wallets live in Next.js server memory** and reset if the Next.js server restarts. Also note `RetailerDeskView` validates warranty expiry by calendar date (`YYYY-MM-DD`, resolving to `23:59:59 UTC`), whereas the UI **Advance Emulator Time (+200 slots)** button steps 200s per click; Test I includes the `/api/cardano/emulator/advance` call (`{ "slots": 90000 }`) to jump a full day cleanly in emulator demonstrations.
 4. **Demo-Grade Identity & Role Checks:** As detailed in Section 10, client-supplied PKHs in emulator/demo flows act as role identifiers rather than cryptographically verified user sessions; production rollout requires proper user authentication, KMS/HSM signing, and authenticated API authorization.
 5. **Device Directory Listing in HTTP Mode:** Member 2's `src/server.ts` prioritizes privacy-preserving lookup by exact `passportId` UUID (`GET /v1/devices/:passportId`) rather than listing every registered serial globally.
-6. **Interactive Manual Testing & Demo Video:** Automated TypeScript, lint, Next build, and isolated startup checks have passed previously; full interactive judge walkthrough testing and recording/linking the Demo Video remain before final competition submission.
+6. **Verification Boundaries:** The core application workflows have been verified through automated testing, isolated installation and startup checks, and team-conducted manual end-to-end browser testing using the local Cardano emulator. Live public Cardano testnet UI execution, live Midnight proof verification, and final submission packaging remain subject to the external prerequisites and remaining submission blockers listed above.
 
 ---
 
