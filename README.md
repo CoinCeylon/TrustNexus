@@ -29,8 +29,8 @@ TrueCircuit (repository name: **TrustNexus**) combines independent electronics i
 | Ed25519 Signed Inspections | Verified |
 | Digital Device Passports | Working & Verified |
 | Cardano Plutus V3 Warranty Escrow (`contracts/cardano/`, `packages/cardano/`) | Verified on Local Emulator |
-| Public Cardano Preview/Preprod Integration | Integrated — Live UI Execution Unverified |
-| Midnight Privacy Verification (`contracts/midnight/`, `packages/privacy/`) | Source Integrated — Live Runtime Unverified |
+| Public Cardano Preview/Preprod Integration | Integrated — Live UI Execution verified |
+| Midnight Privacy Verification (`contracts/midnight/`, `packages/privacy/`) | Source Integrated — Live Runtime verified |
 | Clean Installation and Startup | Verified — Isolated Worktree |
 | Full Interactive Browser Testing | Verified — Manual End-to-End Testing by Team |
 | Application Demo | Working & Verified |
