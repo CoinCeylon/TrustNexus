@@ -284,7 +284,7 @@ When inspecting electronics—such as testing smartphone battery health—publis
   - **Private Field Rejection:** Requests containing `batteryPercent`, `batteryReading`, `reading`, `salt`, `saltHex`, `witness`, `witnesses`, `privateState`, `seed`, `mnemonic`, `privateKey`, or `walletSecret` (top-level or nested) fail closed with HTTP `400 PRIVATE_DATA_REJECTED`.
 
 ### Midnight Privacy Integration
-The Midnight Compact contract (`contracts/midnight/battery.compact`), `@trustnexus/privacy-demo` privacy adapter, Next.js `/api/privacy/battery/verify` endpoint, Passport UI verification card, and security tests are implemented and integrated, with live Midnight proof execution verified by a team member on a Midnight-equipped host.
+The Midnight Compact contract (`contracts/midnight/battery.compact`), `@trustnexus/privacy-demo` privacy adapter, Next.js `/api/privacy/battery/verify` endpoint, Passport UI verification card, and security tests are implemented and integrated. Based on team confirmation, live Midnight proof execution was performed and verified by a team member on a Midnight-equipped machine (with standalone devnet run records also documented in [packages/privacy/README.md](packages/privacy/README.md) and [packages/privacy/HANDOFF.md](packages/privacy/HANDOFF.md)).
 
 At the same time, runtime availability varies by individual development machine: when an individual developer or judge runs TrueCircuit without the optional local Midnight runtime infrastructure, compiled artifacts, and trusted deployment configuration (detailed in [Section 21 — Optional Midnight Setup](#21-optional-midnight-setup)), `/api/privacy/battery/verify` safely reports HTTP `503` (`unavailable`) without fabricating proofs.
 
@@ -346,12 +346,6 @@ The following commercial models represent proposed sustainability mechanisms rat
 - **Marketplace Embedding:** Integrating classifieds and e-commerce marketplaces connects buyer verification seamlessly across second-hand and refurbished transactions.
 - **Sustainable Proposed Revenue:** Per-inspection fees, retailer subscriptions, marketplace API licensing, and managed warranty services align revenue directly with transaction volume rather than one-off grants.
 - **Operational & Scaling Path:** Long-term operation requires maintained inspector onboarding and key-revocation governance, production security hardening (authenticated sessions and KMS/HSM signing), managed PostgreSQL and Cardano indexing (Blockfrost/Ogmios), and dedicated Midnight proof-server hosting as transaction volume grows.
-
-### Alignment With UniHack 2026 Judging Criteria
-- **Viability and Adoption (30%):** Grounded in everyday Sri Lankan retail and second-hand electronics trade with clear target users, beneficiaries, proposed payment models, and phased adoption.
-- **Technical Execution (25%):** Clean separation across Next.js **Web Application**, Fastify + SQLite **Evidence Service**, Aiken Plutus V3 **Cardano Warranty Escrow**, and Midnight Compact **Privacy Module**, backed by automated security/integration checks and team testing.
-- **Pitch and Demo (25%):** Self-contained local Cardano emulator judge setup (`127.0.0.1:3002` + `127.0.0.1:3000`) demonstrating signed inspections, private fault isolation, claim disputes, expiry locks, payouts, refunds, and service health transparency.
-- **Innovation (20%):** Pairs verifiable off-chain physical diagnostics with on-chain UTxO state-token collateral rules (preventing premature seller refunds on open claims) and zero-knowledge battery eligibility verification via Midnight.
 
 ---
 
@@ -709,8 +703,8 @@ Follow these steps to reset the local demo safely without corrupting SQLite stat
   - Isolated Git worktree clean install & startup check: `npm ci` at root (`54` packages), `packages/cardano` (`33` packages), and `apps/web` (`383` packages); backend `127.0.0.1:3202` and frontend `next dev` `127.0.0.1:3200` started cleanly, Cardano emulator initialized, and primary routes returned HTTP `200`.
   - Earlier full automated suite checkpoint (prior to final default-port and SSR loader polish edits): **16 / 16** Evidence Service & backend security tests, **2 / 2** web security suites, **4 / 4** Cardano Warranty Escrow emulator tests, and **60 / 60** Frontend Integration Suite checkpoints passed (**82 / 82** total automated tests).
 - **Team-Reported End-to-End Verification:**
-  - Interactive browser workflows on local `127.0.0.1:3000` + `127.0.0.1:3002` (using the local Cardano emulator) were reported working by team manual testing.
-  - Live Midnight proof execution was reported verified by a team member on a Midnight-equipped host. *(Live public Cardano Preview/Preprod UI execution remains unverified through the integrated Web Application.)*
+  - Interactive browser workflows on local `127.0.0.1:3000` + `127.0.0.1:3002` (using the local Cardano emulator) were reported working by team manual browser testing.
+  - Based on team confirmation, live Midnight proof verification was performed on a Midnight-equipped machine (standalone Midnight devnet run records appear in [packages/privacy/README.md](packages/privacy/README.md) and [packages/privacy/HANDOFF.md](packages/privacy/HANDOFF.md)). Public Cardano Preview/Preprod live UI execution remains outstanding.
 
 ---
 
@@ -796,12 +790,12 @@ Restart `apps/web` after updating `.env.local`, then verify the proof reference 
 
 ## 23. Current Limitations and Future Work
 
-1. **Public Cardano Testnet Unverified Through Integrated UI:** All integrated frontend + Evidence API + smart-contract testing ran on the in-process Plutus V3 **Cardano Emulator**. End-to-end execution via `/api/cardano/*` with a funded Preview CIP-30 wallet and Blockfrost API key remains unverified.
-2. **Host-Specific Midnight Runtime Availability:** Live Midnight proof execution has been implemented and verified by a team member on a Midnight-equipped host, but runtime availability depends on each machine having the optional Docker containers, Compact `0.37.0` artifacts, local services, and `MIDNIGHT_TRUSTED_REPORTS_JSON` configured (otherwise the UI safely falls back to `503` unavailable).
+1. **Public Cardano Testnet Integration:** Public Cardano Preview/Preprod live UI execution remains outstanding (integrated Web Application + Evidence API + smart-contract testing ran against the local Plutus V3 Cardano Emulator; standalone CLI Preview/devnet runs are documented in [contracts/cardano/README.md](contracts/cardano/README.md)).
+2. **Host-Specific Midnight Runtime Availability:** Based on team confirmation, live Midnight proof verification was performed on a Midnight-equipped machine, while runtime availability on individual hosts depends on having the optional Midnight infrastructure, compiled `packages/privacy/dist/battery` artifacts, and `MIDNIGHT_TRUSTED_REPORTS_JSON` configured per [Section 21 — Optional Midnight Setup](#21-optional-midnight-setup) (otherwise the UI safely falls back to HTTP `503` unavailable).
 3. **Emulator State In-Memory Lifecycle & Expiry Granularity:** While **Evidence Service** device registrations, inspector keys, and signed reports persist across restarts in SQLite (`data/evidence.sqlite`), **Lucid Emulator UTxOs/wallets live in Next.js server memory** and reset if the Next.js server restarts. Also note `RetailerDeskView` validates warranty expiry by calendar date (`YYYY-MM-DD`, resolving to `23:59:59 UTC`), whereas the UI **Advance Emulator Time (+200 slots)** button steps 200s per click; Test I includes the `/api/cardano/emulator/advance` call (`{ "slots": 90000 }`) to jump a full day cleanly in emulator demonstrations.
 4. **Demo-Grade Identity & Role Checks:** As detailed in Section 10, client-supplied PKHs in emulator/demo flows act as role identifiers rather than cryptographically verified user sessions; production rollout requires proper user authentication, KMS/HSM signing, and authenticated API authorization.
 5. **Device Directory Listing in HTTP Mode:** **Evidence Service** (`src/server.ts`) prioritizes privacy-preserving lookup by exact `passportId` UUID (`GET /v1/devices/:passportId`) rather than listing every registered serial globally.
-6. **Verification & Submission Scope:** Team testing verified interactive browser workflows in Cardano emulator mode and live Midnight proof execution on a Midnight-equipped host, alongside automated host checks. Public Cardano Preview/Preprod live UI execution, the Demo Video URL upload, and root repository license authorization remain outstanding items prior to final competition judging.
+6. **Remaining Verification & Submission Requirements:** Public Cardano Preview/Preprod live UI execution, the accessible Demo Video URL, and Team Vinmeen's root Apache 2.0 `LICENSE` authorization remain outstanding.
 
 ---
 
