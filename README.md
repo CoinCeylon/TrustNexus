@@ -8,7 +8,7 @@ TrueCircuit helps people buy and sell electronics with greater confidence. It br
 
 ## Demo video
 
-Demo video link to be added before submission.
+[Watch the TrueCircuit demo on YouTube](https://youtu.be/qugXgoSSwyw) (3:35)
 
 ## The problem
 
