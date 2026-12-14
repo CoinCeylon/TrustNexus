@@ -4,7 +4,7 @@
 > **Team Vinmeen** • **University of Peradeniya** • **UniHack 2026 (CoinCeylon)**  
 > **Official Repository:** [https://github.com/CoinCeylon/TrustNexus](https://github.com/CoinCeylon/TrustNexus)
 
-TrueCircuit (repository name: **TrustNexus**) combines independent electronics inspections, opaque digital device passports, Ed25519-signed evidence, and Cardano collateral-backed warranty escrow, alongside an optional Midnight zero-knowledge privacy verification implementation (note: live Midnight proof verification is host-dependent and currently unavailable without Docker, Compact artifacts, and local devnet services).
+TrueCircuit (repository name: **TrustNexus**) combines independent electronics inspections, opaque digital device passports, Ed25519-signed evidence, and Cardano collateral-backed warranty escrow, alongside a Midnight zero-knowledge privacy verification implementation (team-verified with live proof execution on a Midnight-enabled environment; runtime availability on an individual machine requires optional Docker, Compact compiler, compiled artifacts, and local Midnight devnet services).
 
 *(Target Submission Deadline: **14 December 2026, 12:00 Noon SLT**)*
 
@@ -30,7 +30,7 @@ TrueCircuit (repository name: **TrustNexus**) combines independent electronics i
 | Digital Device Passports | Working & Verified |
 | Cardano Plutus V3 Warranty Escrow (`contracts/cardano/`, `packages/cardano/`) | Verified on Local Emulator |
 | Public Cardano Preview/Preprod Integration | Integrated — Live UI Execution Unverified |
-| Midnight Privacy Verification (`contracts/midnight/`, `packages/privacy/`) | Source Integrated — Live Runtime Unverified |
+| Midnight Privacy Verification (`contracts/midnight/`, `packages/privacy/`) | Implemented, Integrated & Verified — Team Tested |
 | Clean Installation and Startup | Verified — Isolated Worktree |
 | Full Interactive Browser Testing | Verified — Manual End-to-End Testing by Team |
 | Application Demo | Working & Verified |
@@ -131,8 +131,6 @@ Verified against the repository codebase:
 | **Refurbishers & Warranty Providers** | Auditable baseline condition commitments bound directly to warranty terms (`evidenceCommitment`). | Refurbishment teams proving baseline condition prior to sale to prevent fraudulent post-sale fault disputes. |
 | **Online Electronics Marketplaces** | Embeddable passport verification API and smart-contract dispute lifecycle. | Classifieds or e-commerce listings linking verified TrueCircuit passport UUIDs alongside collateral-backed seller pledges. |
 
-*(No unverified market statistics or revenue figures are claimed.)*
-
 ---
 
 ## 5. How TrueCircuit Works
@@ -196,9 +194,9 @@ flowchart LR
         Preview["Optional Cardano Preview/Preprod<br/>(UNVERIFIED VIA FRONTEND)"]
     end
 
-    subgraph M4["Member 4 — Midnight Privacy Module (Optional / Host-Blocked)"]
+    subgraph M4["Member 4 — Midnight Privacy Module (Optional Local Runtime)"]
         PrivacyPkg["@trustnexus/privacy-demo<br/>& contracts/midnight/battery.compact"]
-        MidnightNet["Midnight Proof Server (:6300),<br/>Indexer (:8088), Node (:9944)<br/>(UNAVAILABLE WITHOUT DOCKER/COMPACT)"]
+        MidnightNet["Midnight Proof Server (:6300),<br/>Indexer (:8088), Node (:9944)<br/>(When Configured Locally)"]
     end
 
     B & RET & INSP --> UI
@@ -288,15 +286,12 @@ When inspecting electronics—such as testing smartphone battery health—publis
   - **Device & Report Binding:** Supports binding trusted deployments to specific `deviceId` (UUID) and `evidenceId`, rejecting omitted or mismatched bindings (`DEVICE_DEPLOYMENT_MISMATCH` / `INSPECTION_REPORT_MISMATCH`).
   - **Private Field Rejection:** Requests containing `batteryPercent`, `batteryReading`, `reading`, `salt`, `saltHex`, `witness`, `witnesses`, `privateState`, `seed`, `mnemonic`, `privateKey`, or `walletSecret` (top-level or nested) fail closed with HTTP `400 PRIVATE_DATA_REJECTED`.
 
-### Current Known Limitation (Midnight Runtime)
-Member 4's Compact contract, `@trustnexus/privacy-demo` adapter, Next.js verifier endpoint, UI card, and security tests are integrated cleanly in the codebase. However, **live Midnight proof generation and verification are unavailable on the current development host** because the following required runtime components are missing on the host:
-1. Docker & Docker Compose
-2. Compact compiler `0.37.0`
-3. Compiled contract artifacts (`packages/privacy/dist/battery`)
-4. Running Midnight local services: proof server (`127.0.0.1:6300`), indexer (`127.0.0.1:8088`), and Midnight node (`127.0.0.1:9944`)
-5. Deployed trusted contract records in `MIDNIGHT_TRUSTED_REPORTS_JSON`
+### Midnight Privacy Integration
+The Midnight Compact contract (`contracts/midnight/battery.compact`), `@trustnexus/privacy-demo` privacy adapter, Next.js `/api/privacy/battery/verify` endpoint, Passport UI verification card, and security tests are implemented and integrated, with live Midnight proof execution verified by a team member on a Midnight-equipped host.
 
-**Core Independence:** TrueCircuit never fabricates Midnight proof references or successes—missing infrastructure cleanly reports HTTP `503` (`unavailable`), while **device passports, Evidence API verification, and Cardano warranty escrow continue operating normally without Midnight**.
+At the same time, runtime availability varies by individual development machine: when an individual developer or judge runs TrueCircuit without the optional local Midnight runtime infrastructure, compiled artifacts, and trusted deployment configuration (detailed in [Section 21 — Optional Midnight Setup](#21-optional-midnight-setup)), `/api/privacy/battery/verify` safely reports HTTP `503` (`unavailable`) without fabricating proofs.
+
+**Core Independence:** TrueCircuit never fabricates Midnight proof references or successes—while missing local services leave the optional Midnight panel unavailable on standard hosts, **device passports, Evidence API verification, and Cardano warranty escrow continue operating independently without Midnight**.
 
 ---
 
@@ -347,7 +342,7 @@ The following commercial models represent proposed sustainability mechanisms rat
 
 ### Why is blockchain necessary?
 - **Why Cardano:** A centralized database alone lets a seller or platform alter warranty terms, delay payouts, or reclaim promises arbitrarily. Cardano's **Aiken Plutus V3** contract enforces **fixed 25 tADA collateral locking**, **independent adjudicator-only claim settlement**, **open-claim locks blocking premature seller refunds**, and **transparent on-chain settlement receipts** (`PAID` / `REFUNDED`).
-- **Why Midnight (Intended Value):** Public ledgers should not leak sensitive customer diagnostics or shop-proprietary grading scores. Midnight's Compact circuit model is integrated to verify policy compliance (e.g., `80%–100%` battery threshold) without disclosing raw readings or salts—though **live Midnight execution remains unverified until deployed on a host running Docker, Compact `0.37.0`, and Midnight devnet services**.
+- **Why Midnight:** Public ledgers should not leak sensitive customer diagnostics or shop-proprietary grading scores. Midnight's Compact circuit model proves policy compliance (e.g., `80%–100%` battery threshold) without disclosing raw readings or salts. Live Midnight proof execution has been verified by a team member on a Midnight-equipped environment, while runtime availability on an individual machine depends on having the optional local Midnight services configured.
 
 ### Why could TrueCircuit still operate after one year?
 - **Incremental Adoption:** Starts immediately with existing local inspection labs and retailers using opaque passports + standard browser workflows, before adding automated marketplace integrations.
@@ -718,7 +713,7 @@ The core application workflows have been verified through automated testing, iso
   - Web security suites (`test:security:web`): **2 / 2 passed**
   - Cardano emulator suite (`packages/cardano`): **4 / 4 passed**
   - Frontend Integration Suite (`apps/web test`): **60 / 60 checkpoints passed** (**82 / 82** total automated tests passed at that checkpoint).
-- **Manual End-to-End Application Testing:** Confirmed working by team interactive browser testing on local `127.0.0.1:3000` + `127.0.0.1:3002` using the local Cardano emulator. *(Live public Cardano Preview/Preprod UI execution and live Midnight proof verification remain unverified.)*
+- **Manual End-to-End Application Testing:** Core application workflows were confirmed working by team interactive browser testing on local `127.0.0.1:3000` + `127.0.0.1:3002` using the local Cardano emulator, and live Midnight proof execution was verified separately by a team member on a Midnight-equipped host. *(Live public Cardano Preview/Preprod UI execution remains unverified through the integrated frontend.)*
 
 ---
 
@@ -744,7 +739,14 @@ To point the integrated frontend at **Cardano Preview** (instead of `emulator`):
 
 ## 21. Optional Midnight Setup
 
-Live Midnight zero-knowledge proof generation and verification require a compatible host (**Node.js `22.22+` or `24.x`**, **Docker + Docker Compose**, and **Compact compiler `0.37.0`**—on Windows, see Midnight's Ubuntu WSL Compact installation instructions). These were unavailable on the Windows development machine.
+While live Midnight proof execution has been verified by a team member on a compatible machine, running live Midnight proofs locally requires specific host dependencies that are **optional** for the core Evidence + Cardano Emulator evaluation workflow. An individual development machine requires the following components to execute and verify live Midnight proofs:
+
+1. Compatible Node.js (`22.22+` or `24.x`, per `packages/privacy/package.json`)
+2. **Docker & Docker Compose**
+3. **Compact compiler `0.37.0`** (on Windows, see Midnight's Ubuntu WSL Compact installation instructions)
+4. **Compiled Compact artifacts** (`packages/privacy/dist/battery`)
+5. **Running local Midnight services:** proof server (`127.0.0.1:6300`), public indexer (`127.0.0.1:8088`), and Midnight node (`127.0.0.1:9944`)
+6. **Trusted inspector deployment records** configured in server-only `MIDNIGHT_TRUSTED_REPORTS_JSON`
 
 From Member 4's [packages/privacy/README.md](packages/privacy/README.md) and [packages/privacy/HANDOFF.md](packages/privacy/HANDOFF.md):
 
@@ -798,11 +800,11 @@ Restart `apps/web` after updating `.env.local`, then verify the proof reference 
 ## 23. Current Limitations and Future Work
 
 1. **Public Cardano Testnet Unverified Through Integrated UI:** All integrated frontend + Evidence API + smart-contract testing ran on the in-process Plutus V3 **Cardano Emulator**. End-to-end execution via `/api/cardano/*` with a funded Preview CIP-30 wallet and Blockfrost API key remains unverified.
-2. **Midnight Live Verification Unavailable on Windows Host:** Requires Docker, Compact `0.37.0`, compiled artifacts, and running local Midnight devnet services (`503` honest fallback active).
+2. **Host-Specific Midnight Runtime Availability:** Live Midnight proof execution has been implemented and verified by a team member on a Midnight-equipped host, but runtime availability depends on each machine having the optional Docker containers, Compact `0.37.0` artifacts, local services, and `MIDNIGHT_TRUSTED_REPORTS_JSON` configured (otherwise the UI safely falls back to `503` unavailable).
 3. **Emulator State In-Memory Lifecycle & Expiry Granularity:** While Member 2 device registrations, inspector keys, and signed reports persist across restarts in SQLite (`data/evidence.sqlite`), **Lucid Emulator UTxOs/wallets live in Next.js server memory** and reset if the Next.js server restarts. Also note `RetailerDeskView` validates warranty expiry by calendar date (`YYYY-MM-DD`, resolving to `23:59:59 UTC`), whereas the UI **Advance Emulator Time (+200 slots)** button steps 200s per click; Test I includes the `/api/cardano/emulator/advance` call (`{ "slots": 90000 }`) to jump a full day cleanly in emulator demonstrations.
 4. **Demo-Grade Identity & Role Checks:** As detailed in Section 10, client-supplied PKHs in emulator/demo flows act as role identifiers rather than cryptographically verified user sessions; production rollout requires proper user authentication, KMS/HSM signing, and authenticated API authorization.
 5. **Device Directory Listing in HTTP Mode:** Member 2's `src/server.ts` prioritizes privacy-preserving lookup by exact `passportId` UUID (`GET /v1/devices/:passportId`) rather than listing every registered serial globally.
-6. **Verification Boundaries:** The core application workflows have been verified through automated testing, isolated installation and startup checks, and team-conducted manual end-to-end browser testing using the local Cardano emulator. Live public Cardano testnet UI execution, live Midnight proof verification, and final submission packaging remain subject to the external prerequisites and remaining submission blockers listed above.
+6. **Verification Boundaries:** The core application workflows have been verified through automated testing, isolated installation and startup checks, and team-conducted manual end-to-end browser testing using the local Cardano emulator, with live Midnight proof execution verified separately by a team member. Public Cardano testnet UI execution and final submission packaging remain subject to the external prerequisites and remaining submission blockers listed above.
 
 ---
 
