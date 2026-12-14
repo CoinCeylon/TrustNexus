@@ -9,7 +9,7 @@ TrueCircuit helps people buy and sell electronics with greater confidence. It br
 ## Demo video
 
 [Watch the TrueCircuit demo on YouTube](https://youtu.be/qugXgoSSwyw) (3:35)
-
+This demonstration introduces TrueCircuit and its approach to building trust in the second-hand electronics market through digitally signed inspections, device passports, Cardano-backed warranties and Midnight privacy verification. It also explains the platform's practical applications and potential for real-world adoption.
 ## The problem
 
 Buying a second-hand or refurbished phone often means trusting a seller's description, a repair slip and a verbal warranty. Buyers have little way to check whether inspection records have been altered or whether a seller will honour a warranty after the sale. Honest retailers also struggle to distinguish themselves from unreliable sellers.
